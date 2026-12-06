@@ -1,6 +1,6 @@
 /* AbsensiGuruPage — Rekap Absensi Guru (GPS + Manual Input Admin) */
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import Card from '../../components/ui/Card';
 import Button from '../../components/ui/Button';
 import Input from '../../components/ui/Input';
@@ -9,6 +9,7 @@ import Table from '../../components/ui/Table';
 import Badge from '../../components/ui/Badge';
 import { TEACHER_ATTENDANCE_STATUS } from '../../config/constants';
 import {
+  getJakartaToday,
   getTeacherAttendanceRecap,
   submitManualTeacherAttendance,
   getTeachers,
@@ -19,21 +20,34 @@ export default function AbsensiGuruPage() {
   const [teachers, setTeachers] = useState([]);
   const [loading, setLoading] = useState(true);
   const [showModal, setShowModal] = useState(false);
-  const [dateFilter, setDateFilter] = useState(() => new Date().toISOString().split('T')[0]);
+  const [dateFilter, setDateFilter] = useState(() => getJakartaToday());
   const [form, setForm] = useState({ guruId: '', tanggal: '', status: 'hadir', jamMasuk: '', jamPulang: '', keterangan: '' });
 
-  const fetchData = async () => {
-    setLoading(true);
+  const fetchData = useCallback(async ({ silent = false } = {}) => {
+    if (!silent) setLoading(true);
     const [recs, tchs] = await Promise.all([
       getTeacherAttendanceRecap(dateFilter),
       getTeachers(),
     ]);
     setRecords(recs);
     setTeachers(tchs);
-    setLoading(false);
-  };
+    if (!silent) setLoading(false);
+  }, [dateFilter]);
 
-  useEffect(() => { fetchData(); }, [dateFilter]);
+  useEffect(() => {
+    fetchData();
+  }, [fetchData]);
+
+  useEffect(() => {
+    const handleRealtime = (event) => {
+      const type = event?.detail?.type;
+      if (type === 'teacher-attendance:updated' || type === 'sync:resumed') {
+        fetchData({ silent: true });
+      }
+    };
+    window.addEventListener('sia-realtime-update', handleRealtime);
+    return () => window.removeEventListener('sia-realtime-update', handleRealtime);
+  }, [fetchData]);
 
   const handleSubmit = async (e) => {
     e.preventDefault();

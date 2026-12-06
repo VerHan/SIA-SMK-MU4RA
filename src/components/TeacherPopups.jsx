@@ -29,11 +29,11 @@ export default function TeacherPopups() {
     const checkTeacherAttendance = async () => {
       if (sessionStorage.getItem(dismissedKey)) return;
       try {
-        const records = await getTeacherAttendance({
-          date: today,
-          teacherId: user.teacherId || undefined,
-          teacherName: !user.teacherId ? user.name : undefined,
-        });
+        const records = await getTeacherAttendance(
+          today,
+          !user.teacherId ? user.name : undefined,
+          user.teacherId || undefined
+        );
         const hasCheckedInToday = Array.isArray(records) && records.length > 0;
         if (!cancelled && !hasCheckedInToday) {
           setShowGPSModal(true);
@@ -99,7 +99,7 @@ export default function TeacherPopups() {
 
   const goToGPS = () => {
     dismissGPS();
-    navigate('/client/absen-gps');
+    navigate('/app/absen-gps');
   };
 
   const goToMapelAttendance = () => {
@@ -107,7 +107,7 @@ export default function TeacherPopups() {
       sessionStorage.setItem(`sia_class_reminder_${currentClass.id}_${getJakartaToday()}`, '1');
     }
     setShowClassModal(false);
-    navigate('/client/absen-mapel');
+    navigate('/app/absen-mapel');
   };
 
   if (user?.role !== 'guru') return null;

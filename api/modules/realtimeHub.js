@@ -50,6 +50,9 @@ export function shouldDeliverEvent(subscriber, event) {
   }
 
   if (role === 'guru') {
+    if (event.type === 'geofence:updated' || event.type === 'teacher-attendance:updated') {
+      return true;
+    }
     if (event.type === 'notification:created') {
       if (subscriber.userId && recipientUserIds.includes(subscriber.userId)) return true;
       return classNames.some((cls) => homeroomSet.has(cls));

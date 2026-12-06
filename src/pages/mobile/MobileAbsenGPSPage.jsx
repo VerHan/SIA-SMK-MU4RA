@@ -15,16 +15,7 @@ import {
   getJakartaToday,
 } from '../../services/api';
 import { SCHOOL_GEOFENCE } from '../../config/constants';
-
-function calcDistance(lat1, lon1, lat2, lon2) {
-  const R = 6371000;
-  const dLat = ((lat2 - lat1) * Math.PI) / 180;
-  const dLon = ((lon2 - lon1) * Math.PI) / 180;
-  const a = Math.sin(dLat / 2) ** 2 +
-    Math.cos((lat1 * Math.PI) / 180) * Math.cos((lat2 * Math.PI) / 180) *
-    Math.sin(dLon / 2) ** 2;
-  return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
-}
+import { evaluateClientGeofence, requestCurrentPosition } from '../../utils/geolocation';
 
 function getStatusBadgeConfig(status, hasCheckedIn) {
   if (!hasCheckedIn) {
@@ -85,13 +76,12 @@ function getStatusBadgeConfig(status, hasCheckedIn) {
 
 export default function MobileAbsenGPSPage() {
   const { user } = useAuth();
-  const { settings } = useSettings();
+  const { settings, syncGeofenceFromServer } = useSettings();
   const schoolGeofence = settings?.geofence || SCHOOL_GEOFENCE;
 
   const today = getJakartaToday();
 
   const [coords, setCoords] = useState(null);
-  const [distance, setDistance] = useState(null);
   const [locating, setLocating] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [message, setMessage] = useState(null);
@@ -114,7 +104,7 @@ export default function MobileAbsenGPSPage() {
     }
   }, []);
 
-  /* Sinkronisasi data presensi secara background */
+  /* Sinkronisasi data presensi secara background & realtime */
   useEffect(() => {
     if (!user?.name) return;
 
@@ -122,21 +112,28 @@ export default function MobileAbsenGPSPage() {
     const cached = getCachedAttendance(user.name, today);
     if (cached) setTodayRecord(cached);
 
-    // Fetch server revalidation di background
-    getTeacherAttendance(today, user.name, user.teacherId).then(data => {
-      const rec = Array.isArray(data)
-        ? data.find(r =>
-            ((user.teacherId && r.teacherId === user.teacherId) || r.teacherName === user.name || r.guruName === user.name) &&
-            (r.date === today || r.tanggal === today)
-          )
-        : (data?.teacherName === user.name ? data : null);
-      if (rec) {
-        setTodayRecord(rec);
-        setCachedAttendance(user.name, today, rec);
-      }
-    }).catch(err => {
-      console.warn('Background attendance fetch error:', err);
-    });
+    const syncFromServer = () => {
+      getTeacherAttendance(today, user.name, user.teacherId).then(data => {
+        if (!Array.isArray(data)) return;
+        const normalizedUserName = String(user.name || '').trim().toLowerCase();
+        const rec = data.find(r =>
+          ((user.teacherId && r.teacherId === user.teacherId) ||
+            String(r.teacherName || r.guruName || '').trim().toLowerCase() === normalizedUserName) &&
+          (r.date === today || r.tanggal === today)
+        );
+        if (rec) {
+          setTodayRecord(rec);
+          setCachedAttendance(user.name, today, rec);
+        } else {
+          setTodayRecord(null);
+          removeCachedAttendance(user.name, today);
+        }
+      }).catch(err => {
+        console.warn('Background attendance fetch error:', err);
+      });
+    };
+
+    syncFromServer();
 
     // Dengarkan event pembaruan presensi dari tab/halaman lain
     const handleUpdate = (e) => {
@@ -144,69 +141,55 @@ export default function MobileAbsenGPSPage() {
         setTodayRecord(e.detail.record);
       }
     };
+    const handleRealtime = (e) => {
+      const type = e?.detail?.type;
+      if (type === 'teacher-attendance:updated' || type === 'sync:resumed') {
+        syncFromServer();
+      }
+    };
     window.addEventListener('sia-attendance-updated', handleUpdate);
-    return () => window.removeEventListener('sia-attendance-updated', handleUpdate);
+    window.addEventListener('sia-realtime-update', handleRealtime);
+    return () => {
+      window.removeEventListener('sia-attendance-updated', handleUpdate);
+      window.removeEventListener('sia-realtime-update', handleRealtime);
+    };
   }, [user?.name, user?.teacherId, today]);
 
-  /* Hitung ulang jarak jika konfigurasi geofence dari server baru selesai dimuat */
-  useEffect(() => {
-    if (coords && schoolGeofence) {
-      const dist = Math.round(calcDistance(coords.latitude, coords.longitude, schoolGeofence.latitude, schoolGeofence.longitude));
-      setDistance(dist);
-    }
-  }, [coords, schoolGeofence?.latitude, schoolGeofence?.longitude]);
+  const proximity = evaluateClientGeofence(coords, schoolGeofence);
+  const distance = proximity.distanceMeters;
+  const isWithin = proximity.isWithin;
 
-  const getLocation = () => {
-    /* Cek apakah browser mendukung Geolocation API */
-    if (!navigator.geolocation) {
-      setMessage({ type: 'error', text: 'Browser Anda tidak mendukung fitur GPS/Geolocation. Gunakan browser Chrome atau Safari terbaru.' });
-      return;
-    }
-
+  const getLocation = async () => {
     setLocating(true);
     setMessage(null);
 
-    navigator.geolocation.getCurrentPosition(
-      (pos) => {
-        const { latitude, longitude } = pos.coords;
-        setCoords({ latitude, longitude });
-        const dist = Math.round(calcDistance(latitude, longitude, schoolGeofence.latitude, schoolGeofence.longitude));
-        setDistance(dist);
-        setLocating(false);
-        setPermissionStatus('granted');
-        setMessage({ type: 'success', text: `Lokasi berhasil terdeteksi! (Akurasi: ±${Math.round(pos.coords.accuracy)}m)` });
-      },
-      (err) => {
-        setLocating(false);
-        let errorText = '';
-        switch (err.code) {
-          case err.PERMISSION_DENIED:
-            setPermissionStatus('denied');
-            errorText = '⛔ Izin lokasi DITOLAK oleh browser. Silakan aktifkan izin lokasi di pengaturan browser Anda (lihat panduan di bawah).';
-            break;
-          case err.POSITION_UNAVAILABLE:
-            errorText = '📡 Sinyal GPS tidak tersedia. Pastikan GPS/Lokasi sudah diaktifkan di pengaturan HP Anda, lalu coba lagi.';
-            break;
-          case err.TIMEOUT:
-            errorText = '⏱️ Waktu pencarian lokasi habis. Coba pindah ke area terbuka dan tekan tombol lagi.';
-            break;
-          default:
-            errorText = `Gagal mendapatkan lokasi: ${err.message}`;
-        }
-        setMessage({ type: 'error', text: errorText });
-      },
-      { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 }
-    );
-  };
+    const result = await requestCurrentPosition();
+    setLocating(false);
 
-  const isWithin = distance !== null && distance <= schoolGeofence.radiusMeters;
+    if (result.ok && result.coords) {
+      setCoords(result.coords);
+      setPermissionStatus('granted');
+      const nextProx = evaluateClientGeofence(result.coords, schoolGeofence);
+      setMessage({
+        type: nextProx.isWithin ? 'success' : 'error',
+        text: nextProx.isWithin
+          ? `Lokasi berhasil terdeteksi di dalam area sekolah! (Jarak ${nextProx.distanceMeters}m, akurasi ±${result.coords.accuracy}m)`
+          : `Lokasi terdeteksi ${nextProx.distanceMeters}m dari sekolah (radius maksimal ${schoolGeofence.radiusMeters}m, akurasi ±${result.coords.accuracy}m).`,
+      });
+    } else {
+      if (result.code === 'PERMISSION_DENIED') {
+        setPermissionStatus('denied');
+      }
+      setMessage({ type: 'error', text: result.message });
+    }
+  };
 
   const handleAbsen = async (type) => {
     if (!coords) {
       setMessage({ type: 'error', text: 'Lokasi belum dideteksi. Tekan "Deteksi Lokasi" terlebih dahulu.' });
       return;
     }
-    
+
     if (!isWithin) {
       setMessage({ type: 'error', text: `Anda berada di luar area sekolah (${distance}m). Jarak maksimal yang diizinkan ${schoolGeofence.radiusMeters}m.` });
       return;
@@ -257,7 +240,7 @@ export default function MobileAbsenGPSPage() {
     try {
       const res = await submitTeacherAttendance({
         teacherName: user?.name,
-        teacherId: user?.teacherId || user?.id,
+        teacherId: user?.teacherId || undefined,
         type,
         coords,
       });
@@ -270,8 +253,10 @@ export default function MobileAbsenGPSPage() {
         }
         /* Reset koordinat setelah absen berhasil agar sesi pulang wajib deteksi ulang di area sekolah */
         setCoords(null);
-        setDistance(null);
       } else {
+        if (res.geofence) {
+          syncGeofenceFromServer(res.geofence);
+        }
         if (res.record) {
           setTodayRecord(res.record);
           setCachedAttendance(user?.name, today, res.record);

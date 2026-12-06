@@ -4,10 +4,11 @@
 
 import { useState, useEffect } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { MapContainer, TileLayer, Circle, Marker, useMapEvents } from 'react-leaflet';
+import { MapContainer, TileLayer, Circle, Marker, useMap, useMapEvents } from 'react-leaflet';
 import 'leaflet/dist/leaflet.css';
 import L from 'leaflet';
 import { useSettings } from '../../hooks/useSettings';
+import { requestCurrentPosition } from '../../utils/geolocation';
 import { changeMyPassword, getSchoolConfig, updateSchoolConfig } from '../../services/api';
 import { getAuthHeaders } from '../../services/authToken';
 import Card from '../../components/ui/Card';
@@ -28,11 +29,21 @@ L.Icon.Default.mergeOptions({
 function LocationMarker({ position, setPosition }) {
   useMapEvents({
     click(e) {
-      setPosition({ lat: e.latlng.lat, lng: e.latlng.lng });
+      setPosition({ lat: Number(e.latlng.lat.toFixed(7)), lng: Number(e.latlng.lng.toFixed(7)) });
     },
   });
 
   return position === null ? null : <Marker position={position} />;
+}
+
+function MapRecenter({ position }) {
+  const map = useMap();
+  useEffect(() => {
+    if (position && Number.isFinite(Number(position.lat)) && Number.isFinite(Number(position.lng))) {
+      map.setView([Number(position.lat), Number(position.lng)], map.getZoom());
+    }
+  }, [position?.lat, position?.lng, map]);
+  return null;
 }
 
 const TABS = [
@@ -73,6 +84,7 @@ export default function PengaturanPage() {
   });
   const [radius, setRadius] = useState(settings.geofence.radiusMeters);
   const [savingGeofence, setSavingGeofence] = useState(false);
+  const [locatingSchool, setLocatingSchool] = useState(false);
 
   // --- ACCOUNT PASSWORD CHANGE STATES ---
   const [currentPassword, setCurrentPassword] = useState('');
@@ -194,12 +206,37 @@ export default function PengaturanPage() {
     }
   };
 
+  const handleUseCurrentGpsForSchool = async () => {
+    setLocatingSchool(true);
+    const result = await requestCurrentPosition();
+    setLocatingSchool(false);
+    if (result.ok && result.coords) {
+      setPosition({
+        lat: Number(result.coords.latitude.toFixed(7)),
+        lng: Number(result.coords.longitude.toFixed(7)),
+      });
+      setToast({
+        type: 'success',
+        message: `Koordinat perangkat terdeteksi (akurasi ±${result.coords.accuracy}m). Klik "Simpan Geofence" untuk menerapkan ke semua guru.`,
+      });
+    } else {
+      setToast({ type: 'error', message: result.message });
+    }
+  };
+
   const handleSaveGeofence = async () => {
+    const lat = Number(position.lat);
+    const lng = Number(position.lng);
+    const rad = Number(radius);
+    if (!Number.isFinite(lat) || !Number.isFinite(lng) || lat < -90 || lat > 90 || lng < -180 || lng > 180) {
+      setToast({ type: 'error', message: 'Koordinat Latitude/Longitude tidak valid.' });
+      return;
+    }
     setSavingGeofence(true);
     const res = await updateGeofence({
-      latitude: position.lat,
-      longitude: position.lng,
-      radiusMeters: Number(radius),
+      latitude: lat,
+      longitude: lng,
+      radiusMeters: rad,
     });
     setSavingGeofence(false);
     if (res?.success) {
@@ -391,14 +428,15 @@ export default function PengaturanPage() {
                 Klik pada peta untuk memindahkan titik pusat presensi GPS sekolah.
               </div>
               <div style={{ flex: 1, position: 'relative' }}>
-                <MapContainer center={[position.lat, position.lng]} zoom={18} style={{ height: '100%', width: '100%' }}>
+                <MapContainer center={[Number(position.lat) || -6.5194526, Number(position.lng) || 110.7783316]} zoom={18} style={{ height: '100%', width: '100%' }}>
                   <TileLayer
                     url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
                     attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
                   />
                   <LocationMarker position={position} setPosition={setPosition} />
+                  <MapRecenter position={position} />
                   <Circle
-                    center={[position.lat, position.lng]}
+                    center={[Number(position.lat) || -6.5194526, Number(position.lng) || 110.7783316]}
                     radius={Number(radius)}
                     pathOptions={{ color: 'var(--color-primary)', fillColor: 'var(--color-primary)', fillOpacity: 0.2 }}
                   />
@@ -410,13 +448,30 @@ export default function PengaturanPage() {
               <h3 style={{ fontSize: 'var(--font-size-lg)', fontWeight: 'var(--font-weight-bold)', marginBottom: 'var(--space-4)' }}>
                 Detail Lokasi Geofence
               </h3>
-              <div style={{ marginBottom: 'var(--space-4)' }}>
-                <Input label="Latitude" value={position.lat} readOnly style={{ background: 'var(--color-bg)' }} />
+              <div style={{ marginBottom: 'var(--space-3)' }}>
+                <Input
+                  label="Latitude"
+                  type="number"
+                  step="any"
+                  value={position.lat}
+                  onChange={(e) => setPosition((prev) => ({ ...prev, lat: e.target.value }))}
+                />
+              </div>
+              <div style={{ marginBottom: 'var(--space-3)' }}>
+                <Input
+                  label="Longitude"
+                  type="number"
+                  step="any"
+                  value={position.lng}
+                  onChange={(e) => setPosition((prev) => ({ ...prev, lng: e.target.value }))}
+                />
               </div>
               <div style={{ marginBottom: 'var(--space-4)' }}>
-                <Input label="Longitude" value={position.lng} readOnly style={{ background: 'var(--color-bg)' }} />
+                <Button variant="outline" fullWidth onClick={handleUseCurrentGpsForSchool} loading={locatingSchool}>
+                  Gunakan Lokasi GPS Saya
+                </Button>
               </div>
-              <div style={{ marginBottom: 'var(--space-6)' }}>
+              <div style={{ marginBottom: 'var(--space-5)' }}>
                 <label style={{ display: 'block', fontSize: 'var(--font-size-sm)', fontWeight: 'var(--font-weight-medium)', marginBottom: 'var(--space-1)' }}>
                   Radius Presensi (Meter)
                 </label>
@@ -424,7 +479,7 @@ export default function PengaturanPage() {
                   <input
                     type="range"
                     min="20"
-                    max="500"
+                    max="1000"
                     step="10"
                     value={radius}
                     onChange={(e) => setRadius(e.target.value)}

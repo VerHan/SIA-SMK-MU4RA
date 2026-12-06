@@ -751,6 +751,8 @@ export function calculateHaversineMeters(lat1, lon1, lat2, lon2) {
   return Math.round(R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a)));
 }
 
+export const MAX_GPS_ACCURACY_BUFFER_METERS = 35;
+
 export function validateGeofenceCoords(coords) {
   if (!coords || typeof coords !== 'object') return null;
   const rawLat = coords.latitude ?? coords.lat;
@@ -767,7 +769,42 @@ export function validateGeofenceCoords(coords) {
   ) {
     return null;
   }
-  return { latitude, longitude };
+  const rawAccuracy = Number(coords.accuracy);
+  const accuracy =
+    Number.isFinite(rawAccuracy) && rawAccuracy > 0
+      ? Math.round(rawAccuracy)
+      : 0;
+  return { latitude, longitude, accuracy };
+}
+
+/**
+ * Authoritative server-side geofence check.
+ * Allows a strictly bounded indoor GPS accuracy buffer (max 35m) so teachers
+ * standing inside school buildings with ±15-35m GPS drift are not falsely blocked,
+ * while preventing spoofing via arbitrarily large accuracy values.
+ */
+export function evaluateGeofenceProximity(coords, geofence) {
+  const validCoords = validateGeofenceCoords(coords);
+  if (!validCoords || !geofence) {
+    return { valid: false, isWithin: false, distanceMeters: null, allowedMeters: 0, accuracyBufferMeters: 0 };
+  }
+  const radiusMeters = Number(geofence.radiusMeters) || DEFAULT_SCHOOL_GEOFENCE.radiusMeters;
+  const distanceMeters = calculateHaversineMeters(
+    validCoords.latitude,
+    validCoords.longitude,
+    Number(geofence.latitude),
+    Number(geofence.longitude)
+  );
+  const accuracyBufferMeters = Math.min(Math.max(0, validCoords.accuracy || 0), MAX_GPS_ACCURACY_BUFFER_METERS);
+  const allowedMeters = radiusMeters + accuracyBufferMeters;
+  return {
+    valid: true,
+    isWithin: distanceMeters <= allowedMeters,
+    distanceMeters,
+    radiusMeters,
+    accuracyBufferMeters,
+    allowedMeters,
+  };
 }
 
 export function validateGeofenceConfig(input) {

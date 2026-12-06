@@ -26,6 +26,7 @@ import {
   clearSessionCookie,
   computeAttendanceRiskTier,
   DEFAULT_SCHOOL_GEOFENCE,
+  evaluateGeofenceProximity,
   formatJakartaTimeHHMM,
   hashPassword,
   hashPasswordAsync,
@@ -1469,6 +1470,7 @@ export function createMockApiRouter() {
   let schoolGeofenceConfig = { ...DEFAULT_SCHOOL_GEOFENCE };
 
   router.get('/settings/geofence', requireAuth, (req, res) => {
+    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
     res.json({ success: true, data: schoolGeofenceConfig });
   });
 
@@ -1491,6 +1493,11 @@ export function createMockApiRouter() {
       action: 'SCHOOL_GEOFENCE_CONFIG',
       target: `Radius ${valid.radiusMeters}m`,
       detail: valid,
+    });
+    realtimeHub.publish({
+      type: 'geofence:updated',
+      updatedBy: req.authUser?.name || 'Admin',
+      geofence: schoolGeofenceConfig,
     });
     res.json({
       success: true,
@@ -1536,7 +1543,7 @@ export function createMockApiRouter() {
       return res.status(400).json({ success: false, message: 'Tipe absen tidak valid' });
     }
 
-    // 1. Validasi koordinat & jarak mutlak di dalam area sekolah langsung di server
+    // 1. Validasi koordinat & jarak di dalam area sekolah langsung di server
     const validCoords = validateGeofenceCoords(coords);
     if (!validCoords) {
       return res.status(400).json({
@@ -1545,19 +1552,17 @@ export function createMockApiRouter() {
       });
     }
 
-    const serverDistance = calculateHaversineMeters(
-      validCoords.latitude,
-      validCoords.longitude,
-      schoolGeofenceConfig.latitude,
-      schoolGeofenceConfig.longitude
-    );
+    const proximity = evaluateGeofenceProximity(validCoords, schoolGeofenceConfig);
+    const serverDistance = proximity.distanceMeters;
 
-    if (serverDistance > schoolGeofenceConfig.radiusMeters) {
+    if (!proximity.isWithin) {
       return res.status(403).json({
         success: false,
-        message: `Absen ditolak! Anda berada ${serverDistance}m dari sekolah (batas maksimal ${schoolGeofenceConfig.radiusMeters}m). Absensi mutlak harus dilakukan di dalam area sekolah.`,
+        message: `Absen ditolak! Anda berada ${serverDistance}m dari sekolah (batas maksimal ${proximity.radiusMeters}m). Absensi mutlak harus dilakukan di dalam area sekolah.`,
         distanceMeters: serverDistance,
-        radiusMeters: schoolGeofenceConfig.radiusMeters,
+        radiusMeters: proximity.radiusMeters,
+        accuracyBufferMeters: proximity.accuracyBufferMeters,
+        geofence: schoolGeofenceConfig,
       });
     }
 
@@ -1570,7 +1575,12 @@ export function createMockApiRouter() {
       ? (teacherName || req.authUser?.name)
       : req.authUser?.name;
 
-    let guru = guruList.find(g => (targetGuruId && g.id === targetGuruId) || (targetName && g.name === targetName));
+    const normalizedTargetName = typeof targetName === 'string' ? targetName.trim().toLowerCase() : '';
+    let guru = guruList.find(
+      g =>
+        (targetGuruId && g.id === targetGuruId) ||
+        (normalizedTargetName && String(g.name || '').trim().toLowerCase() === normalizedTargetName)
+    );
     if (!guru && targetName) {
       guru = { id: targetGuruId || req.authUser?.id || newId(), name: targetName };
     }
@@ -1618,6 +1628,12 @@ export function createMockApiRouter() {
       };
       if (idx !== -1) absensiGuruList[idx] = rec;
       else absensiGuruList.unshift(rec);
+      realtimeHub.publish({
+        type: 'teacher-attendance:updated',
+        date: dateStr,
+        teacherId: guru.id,
+        updatedBy: guru.name,
+      });
       return res.json({ success: true, message: `Berhasil Absen Masuk pukul ${timeStr} WIB!`, record: toRecord(rec) });
     }
 
@@ -1628,6 +1644,12 @@ export function createMockApiRouter() {
       return res.json({ success: false, message: 'Anda sudah absen pulang hari ini', record: toRecord(absensiGuruList[idx]) });
     }
     absensiGuruList[idx] = { ...absensiGuruList[idx], jamPulang: timeStr, jarakMeter: serverDistance };
+    realtimeHub.publish({
+      type: 'teacher-attendance:updated',
+      date: dateStr,
+      teacherId: guru.id,
+      updatedBy: guru.name,
+    });
     return res.json({ success: true, message: `Berhasil Absen Pulang pukul ${timeStr} WIB!`, record: toRecord(absensiGuruList[idx]) });
   });
 
@@ -1660,6 +1682,12 @@ export function createMockApiRouter() {
         keterangan: keterangan || '',
       });
     }
+    realtimeHub.publish({
+      type: 'teacher-attendance:updated',
+      date: tanggal,
+      teacherId: guruId,
+      updatedBy: req.authUser?.name || 'Admin',
+    });
     res.json({ success: true, message: 'Absensi guru berhasil dicatat.' });
   });
 
@@ -2614,6 +2642,10 @@ export function createMockApiRouter() {
             longitude: Number(schoolConfig.geofenceLng),
             radiusMeters: Number(schoolConfig.geofenceRadius),
           };
+          realtimeHub.publish({
+            type: 'geofence:updated',
+            geofence: schoolGeofenceConfig,
+          });
         }
         return { ...schoolConfig };
       },

@@ -630,7 +630,7 @@ export async function getTeacherAttendance(dateFilter, teacherName, teacherId) {
 
 export async function getGeofenceSettings() {
   try {
-    const res = await apiFetch('/api/settings/geofence', { skipAuthExpiry: true });
+    const res = await apiFetch('/api/settings/geofence', { skipAuthExpiry: true, cache: 'no-store' });
     if (res.ok && res.data?.success && res.data.data) {
       return { success: true, data: res.data.data };
     }
@@ -654,10 +654,12 @@ export async function updateGeofenceSettings(geofence) {
 
 export async function submitTeacherAttendance({ teacherName, teacherId, type, coords }) {
   try {
+    const rawAccuracy = coords?.accuracy !== undefined ? Number(coords.accuracy) : undefined;
     const normalizedCoords = coords
       ? {
           latitude: coords.latitude ?? coords.lat,
           longitude: coords.longitude ?? coords.lng,
+          ...(Number.isFinite(rawAccuracy) && rawAccuracy > 0 ? { accuracy: Math.round(rawAccuracy) } : {}),
         }
       : null;
     const res = await apiFetch('/api/guru/absen', {
@@ -666,14 +668,26 @@ export async function submitTeacherAttendance({ teacherName, teacherId, type, co
     });
     if (res.ok && res.data) {
       if (!res.data.success) {
-        return { success: false, error: res.data.message || res.data.error, record: res.data.record };
+        return {
+          success: false,
+          error: res.data.message || res.data.error,
+          record: res.data.record,
+          geofence: res.data.geofence,
+        };
       }
       if (res.data.record) {
         setCachedAttendance(teacherName || res.data.record.teacherName, res.data.record.date || getJakartaToday(), res.data.record);
       }
       return { success: true, message: res.data.message, record: res.data.record };
     }
-    return formatMutationResponse(res, 'Gagal mengirim absensi guru.');
+    const formatted = formatMutationResponse(res, 'Gagal mengirim absensi guru.');
+    return {
+      ...formatted,
+      geofence: res.data?.geofence,
+      distanceMeters: res.data?.distanceMeters,
+      radiusMeters: res.data?.radiusMeters,
+      accuracyBufferMeters: res.data?.accuracyBufferMeters,
+    };
   } catch {
     return {
       success: false,

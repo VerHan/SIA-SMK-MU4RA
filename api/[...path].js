@@ -14,6 +14,7 @@ import {
   createCorsOptions,
   createRateLimiter,
   DEFAULT_SCHOOL_GEOFENCE,
+  evaluateGeofenceProximity,
   formatJakartaTimeHHMM,
   getClientIp,
   hashPasswordAsync,
@@ -405,38 +406,104 @@ app.post('/api/auth/logout', (req, res) => {
   return res.json({ success: true, message: 'Berhasil keluar dari sesi.' });
 });
 
-// Helper: load authoritative school geofence from LogAktivitas with 60s TTL cache
-async function loadServerGeofence() {
+// Core columns of AbsensiGuru guaranteed to exist across all DB revisions
+const ABSENSI_GURU_CORE_SELECT = {
+  id: true,
+  guruId: true,
+  tanggal: true,
+  status: true,
+  sumber: true,
+  jamMasuk: true,
+  jamPulang: true,
+  jarakMeter: true,
+  keterangan: true,
+  createdAt: true,
+};
+
+function isMissingColumnError(err) {
+  const code = err?.code;
+  const msg = String(err?.message || '');
+  return (
+    code === 'P2022' ||
+    msg.includes('does not exist') ||
+    msg.includes('Unknown arg') ||
+    msg.includes('Unknown field')
+  );
+}
+
+// Helper: load authoritative school geofence (comparing SchoolConfig vs LogAktivitas timestamps)
+async function loadServerGeofence({ fresh = false } = {}) {
   const now = Date.now();
-  if (geofenceCache.value && geofenceCache.expiresAt > now) {
+  if (!fresh && geofenceCache.value && geofenceCache.expiresAt > now) {
     return geofenceCache.value;
   }
+
+  let schoolCfgCandidate = null;
+  let logCfgCandidate = null;
+
+  try {
+    const cfg = await prisma.schoolConfig.findUnique({
+      where: { id: 'school_default' },
+      select: { geofenceLat: true, geofenceLng: true, geofenceRadius: true, updatedAt: true },
+    });
+    if (cfg) {
+      const validCfg = validateGeofenceConfig({
+        latitude: cfg.geofenceLat,
+        longitude: cfg.geofenceLng,
+        radiusMeters: cfg.geofenceRadius,
+      });
+      if (validCfg) {
+        schoolCfgCandidate = {
+          value: validCfg,
+          timestamp: cfg.updatedAt ? new Date(cfg.updatedAt).getTime() : 0,
+        };
+      }
+    }
+  } catch {
+    /* Table SchoolConfig may not be migrated yet; fall back to LogAktivitas */
+  }
+
   try {
     const latest = await prisma.logAktivitas.findFirst({
       where: { action: 'SCHOOL_GEOFENCE_CONFIG' },
       orderBy: { createdAt: 'desc' },
-      select: { detail: true },
+      select: { detail: true, createdAt: true },
     });
     if (latest?.detail) {
       const parsed = JSON.parse(latest.detail);
       const valid = validateGeofenceConfig(parsed);
       if (valid) {
-        geofenceCache = { value: valid, expiresAt: now + CONFIG_CACHE_TTL_MS };
-        return valid;
+        logCfgCandidate = {
+          value: valid,
+          timestamp: latest.createdAt ? new Date(latest.createdAt).getTime() : 0,
+        };
       }
     }
   } catch {
     /* Fallback ke koordinat default sekolah */
   }
-  const fallback = { ...DEFAULT_SCHOOL_GEOFENCE };
-  geofenceCache = { value: fallback, expiresAt: now + CONFIG_CACHE_TTL_MS };
-  return fallback;
+
+  let chosen = { ...DEFAULT_SCHOOL_GEOFENCE };
+  if (schoolCfgCandidate && logCfgCandidate) {
+    chosen =
+      logCfgCandidate.timestamp > schoolCfgCandidate.timestamp
+        ? logCfgCandidate.value
+        : schoolCfgCandidate.value;
+  } else if (schoolCfgCandidate) {
+    chosen = schoolCfgCandidate.value;
+  } else if (logCfgCandidate) {
+    chosen = logCfgCandidate.value;
+  }
+
+  geofenceCache = { value: chosen, expiresAt: now + CONFIG_CACHE_TTL_MS };
+  return chosen;
 }
 
 // 1b. School Geofence Settings (Authoritative for all devices)
 app.get('/api/settings/geofence', requireAuth, async (req, res) => {
   try {
-    const geofence = await loadServerGeofence();
+    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+    const geofence = await loadServerGeofence({ fresh: true });
     res.json({ success: true, data: geofence });
   } catch (err) {
     res.status(500).json({ success: false, error: err.message });
@@ -452,6 +519,25 @@ app.put('/api/settings/geofence', requireRole('admin'), async (req, res) => {
         error: 'Koordinat atau radius tidak valid (radius harus antara 20m – 2000m).',
       });
     }
+    // Keep SchoolConfig and LogAktivitas synchronized so all pages read the same geofence
+    try {
+      await prisma.schoolConfig.upsert({
+        where: { id: 'school_default' },
+        update: {
+          geofenceLat: valid.latitude,
+          geofenceLng: valid.longitude,
+          geofenceRadius: valid.radiusMeters,
+        },
+        create: {
+          id: 'school_default',
+          geofenceLat: valid.latitude,
+          geofenceLng: valid.longitude,
+          geofenceRadius: valid.radiusMeters,
+        },
+      });
+    } catch {
+      /* Ignore if SchoolConfig table has not been pushed yet */
+    }
     await prisma.logAktivitas.create({
       data: {
         userId: req.authUser?.id || null,
@@ -459,9 +545,14 @@ app.put('/api/settings/geofence', requireRole('admin'), async (req, res) => {
         action: 'SCHOOL_GEOFENCE_CONFIG',
         detail: JSON.stringify(valid),
       },
-    });
+    }).catch(() => {});
     invalidateGeofenceCache();
     geofenceCache = { value: valid, expiresAt: Date.now() + CONFIG_CACHE_TTL_MS };
+    realtimeHub.publish({
+      type: 'geofence:updated',
+      updatedBy: req.authUser?.name || 'Admin',
+      geofence: valid,
+    });
     res.json({ success: true, data: valid, message: 'Pengaturan Geofence sekolah berhasil disimpan untuk semua perangkat.' });
   } catch (err) {
     res.status(500).json({ success: false, error: err.message });
@@ -473,23 +564,26 @@ app.get('/api/guru/absen', requireRole('admin', 'guru', 'staff', 'kepsek'), asyn
   const { date, teacherName, guruId, teacherId } = req.query; // YYYY-MM-DD
   try {
     let where = {};
-    if (date) {
+    if (date && /^\d{4}-\d{2}-\d{2}$/.test(String(date))) {
       where.tanggal = new Date(`${date}T00:00:00.000Z`);
     }
     const targetGuruId = teacherId || guruId;
     if (targetGuruId) {
-      where.guruId = targetGuruId;
+      where.guruId = String(targetGuruId);
     } else if (teacherName) {
-      where.guru = { name: teacherName };
+      where.guru = { name: { equals: String(teacherName).trim(), mode: 'insensitive' } };
     }
 
     const absensi = await prisma.absensiGuru.findMany({
       where,
-      include: { guru: { select: { id: true, name: true } } },
+      select: {
+        ...ABSENSI_GURU_CORE_SELECT,
+        guru: { select: { id: true, name: true } },
+      },
       orderBy: { createdAt: 'desc' },
       ...(date ? {} : { take: 1000 }),
     });
-    
+
     const mapped = absensi.map(a => ({
       id: a.id,
       teacherId: a.guruId,
@@ -512,6 +606,7 @@ app.get('/api/guru/absen', requireRole('admin', 'guru', 'staff', 'kepsek'), asyn
     }));
     res.json(mapped);
   } catch (err) {
+    console.error('GET /api/guru/absen error:', err);
     res.status(500).json({ error: err.message });
   }
 });
@@ -524,7 +619,7 @@ app.post('/api/guru/absen', requireRole('admin', 'guru', 'staff', 'kepsek'), asy
       return res.status(400).json({ success: false, message: 'Tipe absensi tidak valid.' });
     }
 
-    // 1. Validasi koordinat & hitung jarak langsung di server (MUTLAK di dalam area sekolah)
+    // 1. Validasi koordinat & hitung jarak langsung di server (dengan toleransi drift GPS indoor terukur max 35m)
     const validCoords = validateGeofenceCoords(coords);
     if (!validCoords) {
       return res.status(400).json({
@@ -533,40 +628,83 @@ app.post('/api/guru/absen', requireRole('admin', 'guru', 'staff', 'kepsek'), asy
       });
     }
 
-    const schoolGeofence = await loadServerGeofence();
-    const serverDistance = calculateHaversineMeters(
-      validCoords.latitude,
-      validCoords.longitude,
-      schoolGeofence.latitude,
-      schoolGeofence.longitude
-    );
+    const schoolGeofence = await loadServerGeofence({ fresh: true });
+    const proximity = evaluateGeofenceProximity(validCoords, schoolGeofence);
+    const serverDistance = proximity.distanceMeters;
 
-    if (serverDistance > schoolGeofence.radiusMeters) {
+    if (!proximity.isWithin) {
       return res.status(403).json({
         success: false,
         message: `Absen ditolak! Anda berada ${serverDistance}m dari sekolah (batas maksimal ${schoolGeofence.radiusMeters}m). Absensi mutlak harus dilakukan di dalam area sekolah.`,
         distanceMeters: serverDistance,
         radiusMeters: schoolGeofence.radiusMeters,
+        accuracyBufferMeters: proximity.accuracyBufferMeters,
+        geofence: schoolGeofence,
       });
     }
 
     // 2. Kunci identitas guru berdasarkan akun yang login (hanya Admin yang boleh memilih guruId lain)
     const isAdmin = req.authUser?.role === 'admin';
-    const targetGuruId = isAdmin
+    let targetGuruId = isAdmin
       ? (teacherId || guruId || req.authUser?.teacherId)
       : req.authUser?.teacherId;
-    const targetName = isAdmin
-      ? (teacherName || req.authUser?.name)
-      : req.authUser?.name;
+    const targetName = String(
+      isAdmin
+        ? (teacherName || req.authUser?.name || req.authUser?.username || '')
+        : (req.authUser?.name || req.authUser?.username || '')
+    ).trim();
 
+    // Cek ulang User.teacherId terbaru di DB jika akun baru saja dihubungkan oleh Admin
+    if (!targetGuruId && req.authUser?.id) {
+      const dbUser = await prisma.user.findUnique({
+        where: { id: req.authUser.id },
+        select: { teacherId: true },
+      }).catch(() => null);
+      if (dbUser?.teacherId) {
+        targetGuruId = dbUser.teacherId;
+      }
+    }
+
+    const guruSelect = { id: true, name: true, role: true };
     let guru = null;
     if (targetGuruId) {
-      guru = await prisma.guru.findUnique({ where: { id: targetGuruId } });
+      guru = await prisma.guru.findUnique({ where: { id: String(targetGuruId) }, select: guruSelect }).catch(() => null);
     }
     if (!guru && targetName) {
-      guru = await prisma.guru.findFirst({ where: { name: targetName } });
+      guru = await prisma.guru.findFirst({
+        where: { name: { equals: targetName, mode: 'insensitive' } },
+        select: guruSelect,
+      }).catch(() => null);
     }
-    if (!guru) return res.status(404).json({ success: false, message: 'Data profil guru tidak ditemukan untuk akun ini.' });
+    if (!guru && targetName) {
+      guru = await prisma.guru.findFirst({
+        where: { name: { contains: targetName, mode: 'insensitive' } },
+        select: guruSelect,
+      }).catch(() => null);
+    }
+    // Auto-create & link profil Guru/Staf agar akun guru/staff/kepsek/admin yang sah tidak error 404 saat absen GPS
+    if (!guru && targetName) {
+      guru = await prisma.guru.create({
+        data: {
+          name: targetName,
+          role: req.authUser?.role || 'guru',
+          subject: req.authUser?.role === 'guru' ? 'Guru Mapel' : 'Staf / Manajemen',
+        },
+        select: guruSelect,
+      });
+      if (req.authUser?.id && !req.authUser?.teacherId) {
+        await prisma.user.update({
+          where: { id: req.authUser.id },
+          data: { teacherId: guru.id },
+        }).catch(() => {});
+      }
+    }
+    if (!guru) {
+      return res.status(404).json({
+        success: false,
+        message: 'Data profil guru tidak ditemukan untuk akun ini. Hubungi admin untuk menautkan akun ke Data Guru.',
+      });
+    }
 
     const now = new Date();
     const jktDateStr = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jakarta' }).format(now);
@@ -593,11 +731,13 @@ app.post('/api/guru/absen', requireRole('admin', 'guru', 'staff', 'kepsek'), asy
       sumber: a.sumber,
     });
 
-    const activeTa = await getActiveTahunAjar();
+    const activeTa = await getActiveTahunAjar().catch(() => null);
     const recordedByUserId = req.authUser?.id || null;
 
-    let absensi = await prisma.absensiGuru.findUnique({
-      where: { guruId_tanggal: { guruId: guru.id, tanggal: today } }
+    // Gunakan explicit core select agar kolom opsional (tahunAjarId / recordedByUserId) yang belum dimigrasi tidak pernah memicu P2022
+    let absensi = await prisma.absensiGuru.findFirst({
+      where: { guruId: guru.id, tanggal: today },
+      select: ABSENSI_GURU_CORE_SELECT,
     });
 
     if (type === 'in') {
@@ -608,27 +748,68 @@ app.post('/api/guru/absen', requireRole('admin', 'guru', 'staff', 'kepsek'), asy
           record: buildReturnRecord(absensi),
         });
       }
-      
-      absensi = await prisma.absensiGuru.upsert({
-        where: { guruId_tanggal: { guruId: guru.id, tanggal: today } },
-        update: {
-          jamMasuk: currentTime,
-          sumber: 'gps',
-          jarakMeter: serverDistance,
-          status: 'hadir',
-          tahunAjarId: activeTa?.id || null,
-          recordedByUserId,
-        },
-        create: {
-          guruId: guru.id,
-          tahunAjarId: activeTa?.id || null,
-          recordedByUserId,
-          tanggal: today,
-          status: 'hadir',
-          sumber: 'gps',
-          jamMasuk: currentTime,
-          jarakMeter: serverDistance
+
+      const coreUpdate = {
+        jamMasuk: currentTime,
+        sumber: 'gps',
+        jarakMeter: serverDistance,
+        status: 'hadir',
+      };
+      const coreCreate = {
+        guruId: guru.id,
+        tanggal: today,
+        status: 'hadir',
+        sumber: 'gps',
+        jamMasuk: currentTime,
+        jarakMeter: serverDistance,
+      };
+
+      const saveCheckIn = async (includeOptionalCols) => {
+        const updateData = includeOptionalCols
+          ? { ...coreUpdate, tahunAjarId: activeTa?.id || null, recordedByUserId }
+          : coreUpdate;
+        const createData = includeOptionalCols
+          ? { ...coreCreate, tahunAjarId: activeTa?.id || null, recordedByUserId }
+          : coreCreate;
+
+        if (absensi?.id) {
+          return prisma.absensiGuru.update({
+            where: { id: absensi.id },
+            data: updateData,
+            select: ABSENSI_GURU_CORE_SELECT,
+          });
         }
+        try {
+          return await prisma.absensiGuru.upsert({
+            where: { guruId_tanggal: { guruId: guru.id, tanggal: today } },
+            update: updateData,
+            create: createData,
+            select: ABSENSI_GURU_CORE_SELECT,
+          });
+        } catch (upsertInnerErr) {
+          if (isMissingColumnError(upsertInnerErr)) throw upsertInnerErr;
+          return prisma.absensiGuru.create({
+            data: createData,
+            select: ABSENSI_GURU_CORE_SELECT,
+          });
+        }
+      };
+
+      try {
+        absensi = await saveCheckIn(true);
+      } catch (saveErr) {
+        if (isMissingColumnError(saveErr)) {
+          absensi = await saveCheckIn(false);
+        } else {
+          throw saveErr;
+        }
+      }
+
+      realtimeHub.publish({
+        type: 'teacher-attendance:updated',
+        date: jktDateStr,
+        teacherId: guru.id,
+        updatedBy: guru.name,
       });
 
       return res.json({ success: true, message: `Berhasil Absen Masuk pukul ${currentTime} WIB!`, record: buildReturnRecord(absensi) });
@@ -641,15 +822,36 @@ app.post('/api/guru/absen', requireRole('admin', 'guru', 'staff', 'kepsek'), asy
           record: buildReturnRecord(absensi),
         });
       }
-      
-      absensi = await prisma.absensiGuru.update({
-        where: { id: absensi.id },
-        data: { jamPulang: currentTime, jarakMeter: serverDistance, recordedByUserId }
+
+      try {
+        absensi = await prisma.absensiGuru.update({
+          where: { id: absensi.id },
+          data: { jamPulang: currentTime, jarakMeter: serverDistance, recordedByUserId },
+          select: ABSENSI_GURU_CORE_SELECT,
+        });
+      } catch (updErr) {
+        if (isMissingColumnError(updErr)) {
+          absensi = await prisma.absensiGuru.update({
+            where: { id: absensi.id },
+            data: { jamPulang: currentTime, jarakMeter: serverDistance },
+            select: ABSENSI_GURU_CORE_SELECT,
+          });
+        } else {
+          throw updErr;
+        }
+      }
+
+      realtimeHub.publish({
+        type: 'teacher-attendance:updated',
+        date: jktDateStr,
+        teacherId: guru.id,
+        updatedBy: guru.name,
       });
 
       return res.json({ success: true, message: `Berhasil Absen Pulang pukul ${currentTime} WIB!`, record: buildReturnRecord(absensi) });
     }
   } catch (err) {
+    console.error('POST /api/guru/absen error:', err);
     res.status(500).json({ success: false, error: err.message });
   }
 });
@@ -658,43 +860,76 @@ app.post('/api/guru/absen', requireRole('admin', 'guru', 'staff', 'kepsek'), asy
 app.post('/api/guru/absen/manual', requireRole('admin', 'staff'), async (req, res) => {
   const { guruId, tanggal, status, jamMasuk, jamPulang, keterangan } = req.body;
   try {
-    const guru = await prisma.guru.findUnique({ where: { id: guruId } });
+    const guru = await prisma.guru.findUnique({ where: { id: guruId }, select: { id: true, name: true } });
     if (!guru) return res.status(404).json({ success: false, message: 'Guru tidak ditemukan' });
 
     const targetDate = new Date(`${tanggal}T00:00:00.000Z`);
-    const activeTa = await getActiveTahunAjar();
+    const activeTa = await getActiveTahunAjar().catch(() => null);
     const recordedByUserId = req.authUser?.id || null;
 
-    const existing = await prisma.absensiGuru.findUnique({
-      where: { guruId_tanggal: { guruId, tanggal: targetDate } }
+    const existing = await prisma.absensiGuru.findFirst({
+      where: { guruId, tanggal: targetDate },
+      select: ABSENSI_GURU_CORE_SELECT,
     });
 
-    await prisma.absensiGuru.upsert({
-      where: { guruId_tanggal: { guruId, tanggal: targetDate } },
-      update: {
-        status: status || 'hadir',
-        sumber: 'manual',
-        jamMasuk: jamMasuk || existing?.jamMasuk || null,
-        jamPulang: jamPulang || existing?.jamPulang || null,
-        keterangan: keterangan || '',
-        tahunAjarId: activeTa?.id || existing?.tahunAjarId || null,
-        recordedByUserId,
-      },
-      create: {
-        guruId,
-        tahunAjarId: activeTa?.id || null,
-        recordedByUserId,
-        tanggal: targetDate,
-        status: status || 'hadir',
-        sumber: 'manual',
-        jamMasuk: jamMasuk || null,
-        jamPulang: jamPulang || null,
-        keterangan: keterangan || ''
+    const coreUpdate = {
+      status: status || 'hadir',
+      sumber: 'manual',
+      jamMasuk: jamMasuk || existing?.jamMasuk || null,
+      jamPulang: jamPulang || existing?.jamPulang || null,
+      keterangan: keterangan || '',
+    };
+    const coreCreate = {
+      guruId,
+      tanggal: targetDate,
+      status: status || 'hadir',
+      sumber: 'manual',
+      jamMasuk: jamMasuk || null,
+      jamPulang: jamPulang || null,
+      keterangan: keterangan || '',
+    };
+
+    const saveManual = async (includeOptionalCols) => {
+      const updateData = includeOptionalCols
+        ? { ...coreUpdate, tahunAjarId: activeTa?.id || null, recordedByUserId }
+        : coreUpdate;
+      const createData = includeOptionalCols
+        ? { ...coreCreate, tahunAjarId: activeTa?.id || null, recordedByUserId }
+        : coreCreate;
+
+      if (existing?.id) {
+        return prisma.absensiGuru.update({
+          where: { id: existing.id },
+          data: updateData,
+          select: ABSENSI_GURU_CORE_SELECT,
+        });
       }
+      return prisma.absensiGuru.create({
+        data: createData,
+        select: ABSENSI_GURU_CORE_SELECT,
+      });
+    };
+
+    try {
+      await saveManual(true);
+    } catch (upsertErr) {
+      if (isMissingColumnError(upsertErr)) {
+        await saveManual(false);
+      } else {
+        throw upsertErr;
+      }
+    }
+
+    realtimeHub.publish({
+      type: 'teacher-attendance:updated',
+      date: tanggal,
+      teacherId: guruId,
+      updatedBy: req.authUser?.name || 'Admin',
     });
 
     res.json({ success: true, message: 'Absensi guru berhasil dicatat.' });
   } catch (err) {
+    console.error('POST /api/guru/absen/manual error:', err);
     res.status(500).json({ success: false, error: err.message });
   }
 });

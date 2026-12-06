@@ -10,6 +10,7 @@ import {
 import { createAuditRouter } from './auditRouter.js';
 import { createSchoolConfigRouter } from './schoolConfigRouter.js';
 import { createOperationsRouter } from './operationsRouter.js';
+import { realtimeHub } from './realtimeHub.js';
 
 /**
  * Prisma-backed repository adapters for the modular backend routers
@@ -117,29 +118,43 @@ export function createPrismaBackendModules(prisma, { getActiveTahunAjar, invalid
       dailyBackupTime: merged.dailyBackupTime || '02:00',
     };
 
+    const geofenceChanged =
+      patch.geofenceLat !== undefined ||
+      patch.geofenceLng !== undefined ||
+      patch.geofenceRadius !== undefined;
+    const syncedGeofence = {
+      latitude: dbData.geofenceLat,
+      longitude: dbData.geofenceLng,
+      radiusMeters: dbData.geofenceRadius,
+    };
+
     let saved = merged;
+    let schoolConfigSaved = false;
     try {
       saved = await prisma.schoolConfig.upsert({
         where: { id: 'school_default' },
         update: dbData,
         create: { id: 'school_default', ...dbData },
       });
+      schoolConfigSaved = true;
     } catch {
-      // Fallback: sync geofence log if SchoolConfig table hasn't been migrated yet
+      /* Fallback handled below */
+    }
+
+    if (!schoolConfigSaved || geofenceChanged) {
       await prisma.logAktivitas.create({
         data: {
           action: 'SCHOOL_GEOFENCE_CONFIG',
-          detail: JSON.stringify({
-            latitude: dbData.geofenceLat,
-            longitude: dbData.geofenceLng,
-            radiusMeters: dbData.geofenceRadius,
-          }),
+          detail: JSON.stringify(syncedGeofence),
         },
       }).catch(() => {});
     }
 
     if (typeof invalidateGeofenceCache === 'function') {
       invalidateGeofenceCache();
+    }
+    if (geofenceChanged) {
+      realtimeHub.publish({ type: 'geofence:updated', geofence: syncedGeofence });
     }
     return { ...DEFAULT_SCHOOL_CONFIG, ...saved };
   }
