@@ -398,7 +398,7 @@ export function createMockApiRouter() {
 
   // --- Health & Keep-Alive ---
   router.get('/health', (req, res) => {
-    res.json({ ok: true, mode: 'memory', message: 'Server SIA SMK MU4RA Berjalan!' });
+    res.json({ ok: true, mode: 'memory', absensiEngine: 'v3-findFirst', message: 'Server SIA SMK MU4RA Berjalan!' });
   });
 
   router.get('/ping', (req, res) => {

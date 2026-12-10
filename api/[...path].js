@@ -181,7 +181,12 @@ if (!prisma) {
 
 // Endpoint untuk cek server jalan atau tidak
 app.get('/api/health', (req, res) => {
-  res.json({ ok: true, mode: prisma ? 'prisma' : 'memory', message: 'Server SIA SMK MU4RA Berjalan!' });
+  res.json({
+    ok: true,
+    mode: prisma ? 'prisma' : 'memory',
+    absensiEngine: 'v3-findFirst',
+    message: 'Server SIA SMK MU4RA Berjalan!',
+  });
 });
 
 // Endpoint Anti-Sleep untuk Bot (cron-job.org)
@@ -406,6 +411,8 @@ function isMissingColumnError(err) {
   const msg = String(err?.message || '');
   return (
     code === 'P2022' ||
+    code === 'P2021' ||
+    code === 'P2003' ||
     msg.includes('does not exist') ||
     msg.includes('Unknown arg') ||
     msg.includes('Unknown field')
@@ -715,9 +722,10 @@ app.post('/api/guru/absen', requireRole('admin', 'guru', 'staff', 'kepsek'), asy
     const activeTa = await getActiveTahunAjar().catch(() => null);
     const recordedByUserId = req.authUser?.id || null;
 
+    const tomorrow = new Date(today.getTime() + 24 * 60 * 60 * 1000);
     // Gunakan explicit core select agar kolom opsional (tahunAjarId / recordedByUserId) yang belum dimigrasi tidak pernah memicu P2022
     let absensi = await prisma.absensiGuru.findFirst({
-      where: { guruId: guru.id, tanggal: today },
+      where: { guruId: guru.id, tanggal: { gte: today, lt: tomorrow } },
       select: ABSENSI_GURU_CORE_SELECT,
     });
 
@@ -769,7 +777,7 @@ app.post('/api/guru/absen', requireRole('admin', 'guru', 'staff', 'kepsek'), asy
           // Handle rare concurrent double-tap race condition (P2002 unique violation) without relying on compound unique input name
           if (createErr?.code === 'P2002') {
             const raced = await prisma.absensiGuru.findFirst({
-              where: { guruId: guru.id, tanggal: today },
+              where: { guruId: guru.id, tanggal: { gte: today, lt: tomorrow } },
               select: ABSENSI_GURU_CORE_SELECT,
             });
             if (raced?.id) {
