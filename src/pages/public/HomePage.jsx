@@ -12,7 +12,7 @@
 import { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { SCHOOL_INFO, JURUSAN_LIST } from '../../config/constants';
-import { getNews, getDashboardStats } from '../../services/api';
+import { getNews } from '../../services/api';
 import { formatDate } from '../../utils/helpers';
 import Card from '../../components/ui/Card';
 import Button from '../../components/ui/Button';
@@ -21,13 +21,11 @@ import SmkLogoEmblem from '../../components/shared/SmkLogoEmblem';
 
 export default function HomePage() {
   const [news, setNews] = useState([]);
-  const [stats, setStats] = useState(null);
   const navigate = useNavigate();
   const profileSectionRef = useRef(null);
 
   useEffect(() => {
     getNews().then(data => setNews(data.slice(0, 3)));
-    getDashboardStats().then(setStats);
   }, []);
 
   const scrollToProfile = () => {

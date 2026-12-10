@@ -3,6 +3,7 @@
    Single-elevation surfaces, tabular-nums, skeleton loading.
    ============================================================ */
 
+import { useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { useAuth } from '../../hooks/useAuth';
@@ -95,11 +96,30 @@ export default function DashboardPage() {
   const { user, hasRole } = useAuth();
   const navigate = useNavigate();
 
-  const { data: stats, isLoading } = useQuery({
+  const { data: stats, isLoading, isFetching, refetch } = useQuery({
     queryKey: ['dashboard-stats'],
     queryFn: getDashboardStats,
-    staleTime: 30 * 1000,
+    staleTime: 5 * 1000,
+    refetchInterval: 15 * 1000,
+    refetchIntervalInBackground: false,
+    refetchOnWindowFocus: true,
   });
+
+  useEffect(() => {
+    const handleRealtime = (event) => {
+      const type = event?.detail?.type;
+      if (
+        type === 'teacher-attendance:updated' ||
+        type === 'attendance:updated' ||
+        type === 'subject-attendance:updated' ||
+        type === 'sync:resumed'
+      ) {
+        refetch();
+      }
+    };
+    window.addEventListener('sia-realtime-update', handleRealtime);
+    return () => window.removeEventListener('sia-realtime-update', handleRealtime);
+  }, [refetch]);
 
   const statCards = [
     { label: 'Total Siswa', value: stats?.totalStudents ?? 0, icon: Icons.students, tint: '#EFF6FF', color: '#1D4ED8', path: '/dashboard/siswa' },
@@ -108,7 +128,7 @@ export default function DashboardPage() {
     { label: 'Jadwal Hari Ini', value: stats?.todayScheduleCount ?? 0, icon: Icons.schedule, tint: '#ECFDF5', color: '#047857', path: '/dashboard/manajemen-jadwal' },
     {
       label: 'PPDB Menunggu',
-      value: stats?.pendingPpdb ?? 0,
+      value: stats?.pendingPpdb ?? stats?.ppdbPendingCount ?? 0,
       sub: `dari ${stats?.totalPpdb ?? 0} pendaftar`,
       icon: Icons.ppdb,
       tint: '#FFFBEB',
@@ -119,11 +139,25 @@ export default function DashboardPage() {
 
   const attendancePagi = stats?.studentAttendanceToday;
   const attendanceGuru = stats?.teacherAttendanceToday;
-  const totalSiswaAbsen = attendancePagi ? (attendancePagi.hadir + attendancePagi.izin + attendancePagi.sakit + attendancePagi.alpha) : 0;
-  const persentaseSiswa = totalSiswaAbsen > 0 ? Math.round((attendancePagi.hadir / totalSiswaAbsen) * 100) : 0;
+  const recentTeachers = Array.isArray(stats?.recentTeacherAttendance) ? stats.recentTeacherAttendance : [];
 
-  const totalGuruAbsen = attendanceGuru ? (attendanceGuru.hadir + attendanceGuru.izin + attendanceGuru.sakit + attendanceGuru.alpha) : 0;
-  const persentaseGuru = totalGuruAbsen > 0 ? Math.round((attendanceGuru.hadir / totalGuruAbsen) * 100) : 0;
+  const totalSiswaAbsen = attendancePagi ? (attendancePagi.hadir + attendancePagi.izin + attendancePagi.sakit + attendancePagi.alpha) : 0;
+  const persentaseSiswa =
+    typeof attendancePagi?.percentage === 'number'
+      ? Math.min(100, Math.max(0, attendancePagi.percentage))
+      : totalSiswaAbsen > 0
+        ? Math.min(100, Math.round((attendancePagi.hadir / totalSiswaAbsen) * 100))
+        : 0;
+
+  const totalGuruAbsen = attendanceGuru
+    ? (attendanceGuru.hadir + attendanceGuru.izin + attendanceGuru.sakit + (attendanceGuru.tugasLuar ?? 0) + attendanceGuru.alpha)
+    : 0;
+  const persentaseGuru =
+    typeof attendanceGuru?.percentage === 'number'
+      ? Math.min(100, Math.max(0, attendanceGuru.percentage))
+      : totalGuruAbsen > 0
+        ? Math.min(100, Math.round((attendanceGuru.hadir / totalGuruAbsen) * 100))
+        : 0;
 
   const visibleActions = QUICK_ACTIONS.filter(a => hasRole(a.roles));
 
@@ -139,17 +173,37 @@ export default function DashboardPage() {
             Ringkasan akademik, kehadiran, dan publikasi SMK Muhammadiyah 04 Bangsri.
           </p>
         </div>
-        <div style={{
-          background: 'var(--color-surface)',
-          border: '1px solid var(--color-border)',
-          borderRadius: 'var(--radius-lg)',
-          padding: '8px 14px',
-          fontSize: 'var(--font-size-xs)',
-          color: 'var(--color-text-secondary)',
-          fontWeight: 'var(--font-weight-semibold)',
-          fontVariantNumeric: 'tabular-nums',
-        }}>
-          Tahun Ajar Aktif: <strong style={{ color: 'var(--color-primary)' }}>{stats?.activeAcademicYear || '—'}</strong>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-2)', flexWrap: 'wrap' }}>
+          <button
+            type="button"
+            onClick={() => refetch()}
+            disabled={isFetching}
+            style={{
+              background: 'var(--color-surface)',
+              border: '1px solid var(--color-border)',
+              borderRadius: 'var(--radius-lg)',
+              padding: '8px 12px',
+              fontSize: 'var(--font-size-xs)',
+              color: 'var(--color-primary)',
+              fontWeight: 'var(--font-weight-semibold)',
+              cursor: isFetching ? 'wait' : 'pointer',
+              opacity: isFetching ? 0.7 : 1,
+            }}
+          >
+            {isFetching ? 'Memuat...' : 'Segarkan Data'}
+          </button>
+          <div style={{
+            background: 'var(--color-surface)',
+            border: '1px solid var(--color-border)',
+            borderRadius: 'var(--radius-lg)',
+            padding: '8px 14px',
+            fontSize: 'var(--font-size-xs)',
+            color: 'var(--color-text-secondary)',
+            fontWeight: 'var(--font-weight-semibold)',
+            fontVariantNumeric: 'tabular-nums',
+          }}>
+            Tahun Ajar Aktif: <strong style={{ color: 'var(--color-primary)' }}>{stats?.activeAcademicYear || '—'}</strong>
+          </div>
         </div>
       </div>
 
@@ -242,21 +296,75 @@ export default function DashboardPage() {
           </div>
         </Card>
 
-        <Card style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', padding: 'var(--space-6)' }}>
-          <DonutChart percentage={persentaseGuru} color="#0891B2" label="Kehadiran Guru Hari Ini" />
-          <div style={{ display: 'flex', gap: 'var(--space-5)', marginTop: 'var(--space-5)', flexWrap: 'wrap', justifyContent: 'center', fontVariantNumeric: 'tabular-nums' }}>
-            <div style={{ textAlign: 'center' }}>
-              <div style={{ fontSize: '16px', fontWeight: 700, color: '#059669' }}>{attendanceGuru?.hadir ?? 0}</div>
-              <div style={{ fontSize: '11px', color: 'var(--color-text-muted)' }}>Hadir</div>
+        <Card style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'space-between', padding: 'var(--space-6)' }}>
+          <div style={{ width: '100%', display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
+            <DonutChart percentage={persentaseGuru} color="#0891B2" label="Kehadiran Guru Hari Ini" />
+            <div style={{ display: 'flex', gap: 'var(--space-5)', marginTop: 'var(--space-5)', flexWrap: 'wrap', justifyContent: 'center', fontVariantNumeric: 'tabular-nums' }}>
+              <div style={{ textAlign: 'center' }}>
+                <div style={{ fontSize: '16px', fontWeight: 700, color: '#059669' }}>{attendanceGuru?.hadir ?? 0}</div>
+                <div style={{ fontSize: '11px', color: 'var(--color-text-muted)' }}>Hadir</div>
+              </div>
+              <div style={{ textAlign: 'center' }}>
+                <div style={{ fontSize: '16px', fontWeight: 700, color: '#D97706' }}>{(attendanceGuru?.sakit ?? 0) + (attendanceGuru?.izin ?? 0)}</div>
+                <div style={{ fontSize: '11px', color: 'var(--color-text-muted)' }}>Izin / Sakit</div>
+              </div>
+              {(attendanceGuru?.tugasLuar ?? 0) > 0 && (
+                <div style={{ textAlign: 'center' }}>
+                  <div style={{ fontSize: '16px', fontWeight: 700, color: '#2563EB' }}>{attendanceGuru.tugasLuar}</div>
+                  <div style={{ fontSize: '11px', color: 'var(--color-text-muted)' }}>Tugas Luar</div>
+                </div>
+              )}
+              <div style={{ textAlign: 'center' }}>
+                <div style={{ fontSize: '16px', fontWeight: 700, color: '#DC2626' }}>{attendanceGuru?.alpha ?? 0}</div>
+                <div style={{ fontSize: '11px', color: 'var(--color-text-muted)' }}>Belum Hadir</div>
+              </div>
             </div>
-            <div style={{ textAlign: 'center' }}>
-              <div style={{ fontSize: '16px', fontWeight: 700, color: '#D97706' }}>{(attendanceGuru?.sakit ?? 0) + (attendanceGuru?.izin ?? 0)}</div>
-              <div style={{ fontSize: '11px', color: 'var(--color-text-muted)' }}>Izin / Sakit</div>
+          </div>
+
+          <div style={{ width: '100%', marginTop: 'var(--space-5)', paddingTop: 'var(--space-4)', borderTop: '1px solid var(--color-border-light)' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
+              <span style={{ fontSize: '11px', fontWeight: 700, color: 'var(--color-text-muted)', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
+                Presensi Terbaru Hari Ini
+              </span>
+              <button
+                type="button"
+                onClick={() => navigate('/dashboard/absensi-guru')}
+                style={{ fontSize: '12px', color: 'var(--color-primary)', fontWeight: 600 }}
+              >
+                Lihat Rekap →
+              </button>
             </div>
-            <div style={{ textAlign: 'center' }}>
-              <div style={{ fontSize: '16px', fontWeight: 700, color: '#DC2626' }}>{attendanceGuru?.alpha ?? 0}</div>
-              <div style={{ fontSize: '11px', color: 'var(--color-text-muted)' }}>Belum Hadir</div>
-            </div>
+            {recentTeachers.length > 0 ? (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                {recentTeachers.slice(0, 4).map((item) => (
+                  <div
+                    key={item.id}
+                    style={{
+                      display: 'flex',
+                      justifyContent: 'space-between',
+                      alignItems: 'center',
+                      padding: '6px 10px',
+                      borderRadius: 'var(--radius-md)',
+                      background: 'var(--color-bg)',
+                      fontSize: '12px',
+                      gap: '8px',
+                    }}
+                  >
+                    <span style={{ fontWeight: 600, color: 'var(--color-text)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                      {item.name}
+                    </span>
+                    <span style={{ color: '#059669', fontWeight: 700, fontVariantNumeric: 'tabular-nums', flexShrink: 0 }}>
+                      {item.jamMasuk ? `${item.jamMasuk} WIB` : item.status}
+                      {item.jamPulang ? ` · ${item.jamPulang}` : ''}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <div style={{ fontSize: '12px', color: 'var(--color-text-muted)', textAlign: 'center', padding: '6px 0' }}>
+                Belum ada guru yang melakukan presensi hari ini.
+              </div>
+            )}
           </div>
         </Card>
       </div>

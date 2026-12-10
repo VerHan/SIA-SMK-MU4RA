@@ -44,6 +44,11 @@ import {
   userUpdateSchema,
   validateBody,
 } from './validators/schemas.js';
+import {
+  aggregateStudentAttendanceToday,
+  aggregateTeacherAttendanceToday,
+  getJakartaDateContext,
+} from './modules/dashboardStatsHelpers.js';
 import { MOCK_TIME_SLOTS, MOCK_NEWS } from '../src/services/mockData.js';
 
 const VALID_PPDB_STATUSES = new Set(['Menunggu Verifikasi', 'Diterima', 'Cadangan', 'Ditolak']);
@@ -2276,72 +2281,150 @@ export function createExtraPrismaRoutes(
   });
 
   // ==========================================
-  // 11. DASHBOARD AGGREGATED STATS
+  // 11. DASHBOARD AGGREGATED STATS (Protected & Resilient)
   // ==========================================
-  router.get('/dashboard/stats', async (req, res) => {
+  router.get('/dashboard/stats', requireRole('admin', 'guru', 'staff', 'kepsek'), async (req, res) => {
+    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
     try {
-      const days = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'];
-      const now = new Date();
-      const todayName = days[now.getDay()];
-      const jktDateStr = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jakarta' }).format(now);
-      const todayDate = new Date(`${jktDateStr}T00:00:00.000Z`);
+      const { dateStr, dayName, dayStartUtc, nextDayStartUtc } = getJakartaDateContext(new Date());
 
-      const [totalStudents, totalTeachers, totalClasses, activeYear, todaySchedules, guruAbsen, siswaAbsen] = await Promise.all([
-        prisma.siswa.count({ where: { status: 'aktif' } }).catch(() => prisma.siswa.count()),
-        prisma.guru.count(),
-        prisma.kelas.count(),
-        resolveActiveTahunAjar(),
-        prisma.jadwal.findMany({
-          where: { day: todayName },
-          include: { subject: { select: { nama: true } }, teacher: { select: { name: true } } },
-          orderBy: { jamKe: 'asc' },
-        }),
-        prisma.absensiGuru.findMany({ where: { tanggal: todayDate }, select: { status: true } }),
-        prisma.absensi.findMany({ where: { date: todayDate }, select: { statusPagi: true, statusSore: true } }),
+      const loadTodayTeacherAttendance = async () => {
+        try {
+          const rows = await prisma.absensiGuru.findMany({
+            where: { tanggal: { gte: dayStartUtc, lt: nextDayStartUtc } },
+            select: {
+              id: true,
+              guruId: true,
+              tanggal: true,
+              status: true,
+              sumber: true,
+              jamMasuk: true,
+              jamPulang: true,
+              jarakMeter: true,
+              createdAt: true,
+              guru: { select: { id: true, name: true } },
+            },
+            orderBy: { createdAt: 'desc' },
+          });
+          if (rows.length > 0) return rows;
+        } catch (err) {
+          console.warn('Dashboard Prisma absensiGuru range query fallback:', err.message);
+        }
+        // Parameterized SQL fallback: handles Postgres DATE/TIMESTAMPTZ timezone offsets cleanly
+        try {
+          const rawRows = await prisma.$queryRaw`
+            SELECT a."id", a."guruId", a."tanggal", a."status", a."sumber",
+                   a."jamMasuk", a."jamPulang", a."jarakMeter", a."createdAt",
+                   g."name" AS "guruName"
+            FROM "AbsensiGuru" a
+            LEFT JOIN "Guru" g ON g."id" = a."guruId"
+            WHERE a."tanggal"::date = ${dateStr}::date
+               OR (a."tanggal" AT TIME ZONE 'Asia/Jakarta')::date = ${dateStr}::date
+            ORDER BY a."createdAt" DESC
+          `;
+          return Array.isArray(rawRows) ? rawRows : [];
+        } catch (sqlErr) {
+          console.warn('Dashboard SQL absensiGuru fallback error:', sqlErr.message);
+          return [];
+        }
+      };
+
+      const loadTodayStudentAttendance = async () => {
+        try {
+          const rows = await prisma.absensi.findMany({
+            where: { date: { gte: dayStartUtc, lt: nextDayStartUtc } },
+            select: {
+              id: true,
+              siswaId: true,
+              date: true,
+              statusPagi: true,
+              statusSore: true,
+              createdAt: true,
+            },
+            orderBy: { createdAt: 'desc' },
+          });
+          if (rows.length > 0) return rows;
+        } catch (err) {
+          console.warn('Dashboard Prisma absensi range query fallback:', err.message);
+        }
+        try {
+          const rawRows = await prisma.$queryRaw`
+            SELECT "id", "siswaId", "date", "statusPagi", "statusSore", "createdAt"
+            FROM "Absensi"
+            WHERE "date"::date = ${dateStr}::date
+               OR ("date" AT TIME ZONE 'Asia/Jakarta')::date = ${dateStr}::date
+            ORDER BY "createdAt" DESC
+          `;
+          return Array.isArray(rawRows) ? rawRows : [];
+        } catch (sqlErr) {
+          console.warn('Dashboard SQL absensi fallback error:', sqlErr.message);
+          return [];
+        }
+      };
+
+      const [
+        totalStudents,
+        totalTeachers,
+        totalClasses,
+        activeYear,
+        todaySchedules,
+        guruAbsen,
+        siswaAbsen,
+        dbNews,
+        pendingPpdb,
+        totalPpdb,
+        totalUsers,
+      ] = await Promise.all([
+        prisma.siswa.count({ where: { status: 'aktif' } }).catch(() => prisma.siswa.count().catch(() => 0)),
+        prisma.guru.count().catch(() => 0),
+        prisma.kelas.count().catch(() => 0),
+        resolveActiveTahunAjar().catch(() => null),
+        prisma.jadwal
+          .findMany({
+            where: { day: dayName },
+            include: { subject: { select: { nama: true } }, teacher: { select: { name: true } } },
+            orderBy: { jamKe: 'asc' },
+          })
+          .catch(() => []),
+        loadTodayTeacherAttendance(),
+        loadTodayStudentAttendance(),
+        prisma.berita.findMany({ orderBy: { date: 'desc' }, take: 3 }).catch(() => []),
+        prisma.ppdbRegistration.count({ where: { status: 'Menunggu Verifikasi' } }).catch(() => 0),
+        prisma.ppdbRegistration.count().catch(() => 0),
+        prisma.user.count().catch(() => 0),
       ]);
 
-      let upcomingEvents = MOCK_NEWS.slice(0, 3);
-      let ppdbPendingCount = 0;
-      let totalUsers = 0;
-      try {
-        const [dbNews, pendingPpdb, userCount] = await Promise.all([
-          prisma.berita.findMany({ orderBy: { date: 'desc' }, take: 3 }).catch(() => []),
-          prisma.ppdbRegistration.count({ where: { status: 'Menunggu Verifikasi' } }).catch(() => 0),
-          prisma.user.count().catch(() => 0),
-        ]);
-        if (dbNews.length > 0) {
-          upcomingEvents = dbNews.map(b => ({ ...b, date: b.date.toISOString().split('T')[0] }));
-        }
-        ppdbPendingCount = pendingPpdb;
-        totalUsers = userCount;
-      } catch {
-        // use fallback defaults
-      }
+      const upcomingEvents =
+        dbNews.length > 0
+          ? dbNews.map((b) => ({
+              ...b,
+              date: b.date instanceof Date ? b.date.toISOString().split('T')[0] : String(b.date || ''),
+            }))
+          : MOCK_NEWS.slice(0, 3);
 
-      const guruHadir = guruAbsen.filter(a => a.status === 'hadir').length;
-      const guruIzin = guruAbsen.filter(a => a.status === 'izin').length;
-      const guruSakit = guruAbsen.filter(a => a.status === 'sakit').length;
-      const guruAlpha = Math.max(0, totalTeachers - guruHadir - guruIzin - guruSakit);
-
-      const siswaHadir = siswaAbsen.filter(a => a.statusPagi === 'hadir').length;
-      const siswaIzin = siswaAbsen.filter(a => a.statusPagi === 'izin').length;
-      const siswaSakit = siswaAbsen.filter(a => a.statusPagi === 'sakit').length;
-      const siswaAlpha = siswaAbsen.filter(a => a.statusPagi === 'alpha').length;
-      const siswaBolos = siswaAbsen.filter(a => a.statusPagi === 'hadir' && a.statusSore === 'alpha').length;
+      const { summary: teacherAttendanceToday, recentCheckIns: recentTeacherAttendance } =
+        aggregateTeacherAttendanceToday(guruAbsen, totalTeachers);
+      const studentAttendanceToday = aggregateStudentAttendanceToday(siswaAbsen);
 
       res.json({
+        today: dayName,
+        todayDate: dateStr,
+        syncedAt: new Date().toISOString(),
         totalStudents,
         totalTeachers,
         totalClasses,
         todayScheduleCount: todaySchedules.length,
         activeAcademicYear: activeYear ? `${activeYear.nama} Smt ${activeYear.semester}` : '-',
-        teacherAttendanceToday: { hadir: guruHadir, izin: guruIzin, sakit: guruSakit, alpha: guruAlpha },
-        studentAttendanceToday: { hadir: siswaHadir, izin: siswaIzin, sakit: siswaSakit, alpha: siswaAlpha, bolos: siswaBolos },
+        teacherAttendanceToday,
+        recentTeacherAttendance,
+        studentAttendanceToday,
         upcomingEvents,
         todayDuty: [],
-        ppdbPendingCount,
+        pendingPpdb,
+        ppdbPendingCount: pendingPpdb,
+        totalPpdb,
         totalUsers,
-        todaySchedule: todaySchedules.slice(0, 5).map(s => ({
+        todaySchedule: todaySchedules.slice(0, 5).map((s) => ({
           id: s.id,
           day: s.day,
           time: s.time,

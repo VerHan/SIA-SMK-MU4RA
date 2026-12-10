@@ -162,14 +162,14 @@ export function requestCurrentPosition() {
               const mapped = mapGeolocationError(fallbackErr || err);
               resolve({ ok: false, ...mapped });
             },
-            { enableHighAccuracy: false, timeout: 15000, maximumAge: 30000 }
+            { enableHighAccuracy: false, timeout: 10000, maximumAge: 30000 }
           );
           return;
         }
         const mapped = mapGeolocationError(err);
         resolve({ ok: false, ...mapped });
       },
-      { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 }
+      { enableHighAccuracy: true, timeout: 7000, maximumAge: 10000 }
     );
   });
 }

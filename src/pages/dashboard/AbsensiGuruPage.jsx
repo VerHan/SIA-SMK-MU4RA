@@ -1,6 +1,7 @@
 /* AbsensiGuruPage — Rekap Absensi Guru (GPS + Manual Input Admin) */
 
 import { useState, useEffect, useCallback } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import Card from '../../components/ui/Card';
 import Button from '../../components/ui/Button';
 import Input from '../../components/ui/Input';
@@ -16,6 +17,7 @@ import {
 } from '../../services/api';
 
 export default function AbsensiGuruPage() {
+  const queryClient = useQueryClient();
   const [records, setRecords] = useState([]);
   const [teachers, setTeachers] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -46,12 +48,21 @@ export default function AbsensiGuruPage() {
       }
     };
     window.addEventListener('sia-realtime-update', handleRealtime);
-    return () => window.removeEventListener('sia-realtime-update', handleRealtime);
-  }, [fetchData]);
+    const pollTimer = setInterval(() => {
+      if (document.visibilityState === 'visible' && dateFilter === getJakartaToday()) {
+        fetchData({ silent: true });
+      }
+    }, 20000);
+    return () => {
+      window.removeEventListener('sia-realtime-update', handleRealtime);
+      clearInterval(pollTimer);
+    };
+  }, [fetchData, dateFilter]);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
     await submitManualTeacherAttendance(form);
+    queryClient.invalidateQueries({ queryKey: ['dashboard-stats'] });
     setShowModal(false);
     setForm({ guruId: '', tanggal: dateFilter, status: 'hadir', jamMasuk: '', jamPulang: '', keterangan: '' });
     fetchData();

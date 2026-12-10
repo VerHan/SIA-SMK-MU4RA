@@ -49,7 +49,11 @@ export function useRealtimeSync() {
     let backoffMs = 2000;
 
     const triggerSync = (eventType, data = {}) => {
-      if (eventType === 'attendance:updated' || eventType === 'subject-attendance:updated') {
+      if (
+        eventType === 'attendance:updated' ||
+        eventType === 'subject-attendance:updated' ||
+        eventType === 'teacher-attendance:updated'
+      ) {
         invalidateAttendanceQueries(queryClient);
       } else if (eventType === 'prayer-attendance:updated') {
         for (const queryKey of PRAYER_QUERY_KEYS) {

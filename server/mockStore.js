@@ -67,6 +67,11 @@ import {
   validateBody,
 } from './validators/schemas.js';
 import {
+  aggregateStudentAttendanceToday,
+  aggregateTeacherAttendanceToday,
+  getJakartaDateContext,
+} from './modules/dashboardStatsHelpers.js';
+import {
   computePaymentStatus,
   createAuditLogger,
   createTokenVersionGuard,
@@ -2855,36 +2860,42 @@ export function createMockApiRouter() {
     });
   });
 
-  // --- Dashboard Stats ---
-  router.get('/dashboard/stats', (req, res) => {
-    const days = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'];
-    const todayName = days[new Date().getDay()];
-    const todaySchedule = jadwalList.filter(s => s.day === todayName);
+  // --- Dashboard Stats (Protected & Jakarta-Date Synced) ---
+  router.get('/dashboard/stats', requireRole('admin', 'guru', 'staff', 'kepsek'), (req, res) => {
+    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+    const { dateStr, dayName } = getJakartaDateContext(new Date());
+    const todaySchedule = jadwalList.filter(s => s.day === dayName);
     const activeYear = tahunAjarList.find(y => y.isActive);
 
-    const guruHadir = absensiGuruList.filter(a => a.status === 'hadir').length;
-    const guruIzin = absensiGuruList.filter(a => a.status === 'izin').length;
-    const guruSakit = absensiGuruList.filter(a => a.status === 'sakit').length;
-    const guruAlpha = Math.max(0, guruList.length - guruHadir - guruIzin - guruSakit);
+    const enrichedTeacherRecs = absensiGuruList.map((a) => {
+      const g = guruList.find((item) => item.id === a.guruId);
+      return { ...a, guruName: a.guruName || g?.name || 'Guru' };
+    });
 
-    const siswaHadir = absensiPiketList.filter(a => a.statusPagi === 'hadir').length;
-    const siswaIzin = absensiPiketList.filter(a => a.statusPagi === 'izin').length;
-    const siswaSakit = absensiPiketList.filter(a => a.statusPagi === 'sakit').length;
-    const siswaAlpha = absensiPiketList.filter(a => a.statusPagi === 'alpha').length;
-    const siswaBolos = absensiPiketList.filter(a => a.statusPagi === 'hadir' && a.statusSore === 'alpha').length;
+    const { summary: teacherAttendanceToday, recentCheckIns: recentTeacherAttendance } =
+      aggregateTeacherAttendanceToday(enrichedTeacherRecs, guruList.length, dateStr);
+    const studentAttendanceToday = aggregateStudentAttendanceToday(absensiPiketList, dateStr);
+
+    const pendingPpdb = ppdbList.filter(p => p.status === 'Menunggu Verifikasi').length;
 
     res.json({
+      today: dayName,
+      todayDate: dateStr,
+      syncedAt: new Date().toISOString(),
       totalStudents: siswaList.filter(s => (s.status || 'aktif') === 'aktif').length,
       totalTeachers: guruList.length,
       totalClasses: kelasList.length,
       todayScheduleCount: todaySchedule.length,
       activeAcademicYear: activeYear ? `${activeYear.nama} Smt ${activeYear.semester}` : '-',
-      teacherAttendanceToday: { hadir: guruHadir, izin: guruIzin, sakit: guruSakit, alpha: guruAlpha },
-      studentAttendanceToday: { hadir: siswaHadir, izin: siswaIzin, sakit: siswaSakit, alpha: siswaAlpha, bolos: siswaBolos },
+      teacherAttendanceToday,
+      recentTeacherAttendance,
+      studentAttendanceToday,
       upcomingEvents: beritaList.slice(0, 3),
-      todayDuty: MOCK_DUTY_SCHEDULE.filter(d => d.hari === todayName),
+      todayDuty: MOCK_DUTY_SCHEDULE.filter(d => d.hari === dayName),
       todaySchedule: todaySchedule.slice(0, 5),
-      ppdbPendingCount: ppdbList.filter(p => p.status === 'Menunggu Verifikasi').length,
+      pendingPpdb,
+      ppdbPendingCount: pendingPpdb,
+      totalPpdb: ppdbList.length,
       totalUsers: users.length,
     });
   });

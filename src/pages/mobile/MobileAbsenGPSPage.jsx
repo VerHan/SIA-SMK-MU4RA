@@ -92,16 +92,29 @@ export default function MobileAbsenGPSPage() {
   const hasCheckedIn = Boolean(todayRecord?.timeIn);
   const statusConfig = getStatusBadgeConfig(todayRecord?.status, hasCheckedIn);
 
-  /* Cek status permission GPS saat halaman dimuat */
+  /* Cek status permission GPS saat halaman dimuat & auto-deteksi jika izin sudah aktif */
   useEffect(() => {
+    let active = true;
     if (navigator.permissions && navigator.permissions.query) {
       navigator.permissions.query({ name: 'geolocation' }).then(result => {
+        if (!active) return;
         setPermissionStatus(result.state); // 'granted', 'denied', atau 'prompt'
         result.onchange = () => setPermissionStatus(result.state);
+        if (result.state === 'granted') {
+          setLocating(true);
+          requestCurrentPosition().then((posRes) => {
+            if (!active) return;
+            setLocating(false);
+            if (posRes.ok && posRes.coords) {
+              setCoords(posRes.coords);
+            }
+          });
+        }
       }).catch(() => {
-        setPermissionStatus('unknown');
+        if (active) setPermissionStatus('unknown');
       });
     }
+    return () => { active = false; };
   }, []);
 
   /* Sinkronisasi data presensi secara background & realtime */
