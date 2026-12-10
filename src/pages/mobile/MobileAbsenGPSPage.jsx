@@ -116,11 +116,13 @@ export default function MobileAbsenGPSPage() {
       getTeacherAttendance(today, user.name, user.teacherId).then(data => {
         if (!Array.isArray(data)) return;
         const normalizedUserName = String(user.name || '').trim().toLowerCase();
-        const rec = data.find(r =>
-          ((user.teacherId && r.teacherId === user.teacherId) ||
-            String(r.teacherName || r.guruName || '').trim().toLowerCase() === normalizedUserName) &&
-          (r.date === today || r.tanggal === today)
-        );
+        const rec =
+          data.find(r =>
+            ((user.teacherId && r.teacherId === user.teacherId) ||
+              String(r.teacherName || r.guruName || '').trim().toLowerCase() === normalizedUserName) &&
+            (r.date === today || r.tanggal === today)
+          ) ||
+          (user.teacherId && data.length === 1 && (data[0].date === today || data[0].tanggal === today) ? data[0] : null);
         if (rec) {
           setTodayRecord(rec);
           setCachedAttendance(user.name, today, rec);

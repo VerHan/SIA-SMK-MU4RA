@@ -553,9 +553,16 @@ app.get('/api/guru/absen', requireRole('admin', 'guru', 'staff', 'kepsek'), asyn
   try {
     let where = {};
     if (date && /^\d{4}-\d{2}-\d{2}$/.test(String(date))) {
-      where.tanggal = new Date(`${date}T00:00:00.000Z`);
+      const dayStart = new Date(`${date}T00:00:00.000Z`);
+      const dayEnd = new Date(dayStart.getTime() + 24 * 60 * 60 * 1000);
+      where.tanggal = { gte: dayStart, lt: dayEnd };
     }
-    const targetGuruId = teacherId || guruId;
+    const targetGuruId =
+      teacherId ||
+      guruId ||
+      (teacherName && req.authUser?.teacherId && String(teacherName).trim().toLowerCase() === String(req.authUser?.name || '').trim().toLowerCase()
+        ? req.authUser.teacherId
+        : null);
     if (targetGuruId) {
       where.guruId = String(targetGuruId);
     } else if (teacherName) {
@@ -670,7 +677,7 @@ app.post('/api/guru/absen', requireRole('admin', 'guru', 'staff', 'kepsek'), asy
         select: guruSelect,
       }).catch(() => null);
     }
-    // Auto-create & link profil Guru/Staf agar akun guru/staff/kepsek/admin yang sah tidak error 404 saat absen GPS
+    // Auto-create profil Guru/Staf agar akun guru/staff/kepsek/admin yang sah tidak error 404 saat absen GPS
     if (!guru && targetName) {
       guru = await prisma.guru.create({
         data: {
@@ -680,18 +687,21 @@ app.post('/api/guru/absen', requireRole('admin', 'guru', 'staff', 'kepsek'), asy
         },
         select: guruSelect,
       });
-      if (req.authUser?.id && !req.authUser?.teacherId) {
-        await prisma.user.update({
-          where: { id: req.authUser.id },
-          data: { teacherId: guru.id },
-        }).catch(() => {});
-      }
     }
     if (!guru) {
       return res.status(404).json({
         success: false,
         message: 'Data profil guru tidak ditemukan untuk akun ini. Hubungi admin untuk menautkan akun ke Data Guru.',
       });
+    }
+    // Auto-heal tautan User.teacherId jika akun guru/staff/kepsek belum tertaut atau tautannya lama
+    const isSelfAttendance = !isAdmin || (!teacherId && !guruId && !teacherName);
+    if (isSelfAttendance && req.authUser?.id && req.authUser.teacherId !== guru.id) {
+      await prisma.user.update({
+        where: { id: req.authUser.id },
+        data: { teacherId: guru.id },
+      }).catch(() => {});
+      prismaModules?.tokenVersionGuard?.invalidateUserSession?.(req.authUser.id);
     }
 
     const now = new Date();
