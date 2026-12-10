@@ -184,7 +184,7 @@ app.get('/api/health', (req, res) => {
   res.json({
     ok: true,
     mode: prisma ? 'prisma' : 'memory',
-    absensiEngine: 'v3-findFirst',
+    absensiEngine: 'v4-gps-bypass',
     message: 'Server SIA SMK MU4RA Berjalan!',
   });
 });
@@ -607,7 +607,52 @@ app.get('/api/guru/absen', requireRole('admin', 'guru', 'staff', 'kepsek'), asyn
 });
 
 // 3. Guru Absensi (POST GPS — server-side geofence & authenticated teacher identity)
-app.post('/api/guru/absen', requireRole('admin', 'guru', 'staff', 'kepsek'), async (req, res) => {
+// Mounted on both /api/guru/absen and /api/teacher-attendance/gps (bypasses any stale api/guru/* file in external repos)
+async function findAbsensiGuruTodaySafe(guruId, today, tomorrow, jktDateStr) {
+  try {
+    return await prisma.absensiGuru.findFirst({
+      where: { guruId, tanggal: { gte: today, lt: tomorrow } },
+      select: ABSENSI_GURU_CORE_SELECT,
+    });
+  } catch (err) {
+    console.warn('Prisma findFirst AbsensiGuru fallback to parameterized SQL:', err.message);
+    const rows = await prisma.$queryRaw`
+      SELECT "id", "guruId", "tanggal", "status", "sumber", "jamMasuk", "jamPulang", "jarakMeter", "keterangan", "createdAt"
+      FROM "AbsensiGuru"
+      WHERE "guruId" = ${guruId} AND "tanggal"::date = ${jktDateStr}::date
+      ORDER BY "createdAt" DESC
+      LIMIT 1
+    `;
+    return rows?.[0] || null;
+  }
+}
+
+async function saveAbsensiGuruRawSql({ existingId, guruId, jktDateStr, status, sumber, jamMasuk, jamPulang, jarakMeter }) {
+  if (existingId) {
+    const rows = await prisma.$queryRaw`
+      UPDATE "AbsensiGuru"
+      SET
+        "status" = COALESCE(${status}, "status"),
+        "sumber" = COALESCE(${sumber}, "sumber"),
+        "jamMasuk" = COALESCE(${jamMasuk}, "jamMasuk"),
+        "jamPulang" = COALESCE(${jamPulang}, "jamPulang"),
+        "jarakMeter" = ${jarakMeter},
+        "updatedAt" = CURRENT_TIMESTAMP
+      WHERE "id" = ${existingId}
+      RETURNING "id", "guruId", "tanggal", "status", "sumber", "jamMasuk", "jamPulang", "jarakMeter", "keterangan", "createdAt"
+    `;
+    return rows?.[0] || null;
+  }
+  const newRowId = crypto.randomUUID();
+  const rows = await prisma.$queryRaw`
+    INSERT INTO "AbsensiGuru" ("id", "guruId", "tanggal", "status", "sumber", "jamMasuk", "jamPulang", "jarakMeter", "createdAt", "updatedAt")
+    VALUES (${newRowId}, ${guruId}, ${jktDateStr}::date, ${status || 'hadir'}, ${sumber || 'gps'}, ${jamMasuk}, ${jamPulang}, ${jarakMeter}, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
+    RETURNING "id", "guruId", "tanggal", "status", "sumber", "jamMasuk", "jamPulang", "jarakMeter", "keterangan", "createdAt"
+  `;
+  return rows?.[0] || null;
+}
+
+const handleGuruAbsenGps = async (req, res) => {
   const { teacherName, teacherId, guruId, type, coords } = req.body || {};
   try {
     if (type !== 'in' && type !== 'out') {
@@ -733,11 +778,8 @@ app.post('/api/guru/absen', requireRole('admin', 'guru', 'staff', 'kepsek'), asy
     const recordedByUserId = req.authUser?.id || null;
 
     const tomorrow = new Date(today.getTime() + 24 * 60 * 60 * 1000);
-    // Gunakan explicit core select agar kolom opsional (tahunAjarId / recordedByUserId) yang belum dimigrasi tidak pernah memicu P2022
-    let absensi = await prisma.absensiGuru.findFirst({
-      where: { guruId: guru.id, tanggal: { gte: today, lt: tomorrow } },
-      select: ABSENSI_GURU_CORE_SELECT,
-    });
+    // Gunakan explicit core select + SQL fallback agar tidak pernah error meski Prisma Client / kolom opsional berbeda
+    let absensi = await findAbsensiGuruTodaySafe(guru.id, today, tomorrow, jktDateStr);
 
     if (type === 'in') {
       if (absensi && absensi.jamMasuk) {
@@ -806,9 +848,33 @@ app.post('/api/guru/absen', requireRole('admin', 'guru', 'staff', 'kepsek'), asy
         absensi = await saveCheckIn(true);
       } catch (saveErr) {
         if (isMissingColumnError(saveErr)) {
-          absensi = await saveCheckIn(false);
+          try {
+            absensi = await saveCheckIn(false);
+          } catch (coreErr) {
+            console.warn('Core Prisma saveCheckIn fallback to parameterized SQL:', coreErr.message);
+            absensi = await saveAbsensiGuruRawSql({
+              existingId: absensi?.id || null,
+              guruId: guru.id,
+              jktDateStr,
+              status: 'hadir',
+              sumber: 'gps',
+              jamMasuk: currentTime,
+              jamPulang: absensi?.jamPulang || null,
+              jarakMeter: serverDistance,
+            });
+          }
         } else {
-          throw saveErr;
+          console.warn('Prisma saveCheckIn unexpected error, retrying parameterized SQL:', saveErr.message);
+          absensi = await saveAbsensiGuruRawSql({
+            existingId: absensi?.id || null,
+            guruId: guru.id,
+            jktDateStr,
+            status: 'hadir',
+            sumber: 'gps',
+            jamMasuk: currentTime,
+            jamPulang: absensi?.jamPulang || null,
+            jarakMeter: serverDistance,
+          });
         }
       }
 
@@ -819,7 +885,12 @@ app.post('/api/guru/absen', requireRole('admin', 'guru', 'staff', 'kepsek'), asy
         updatedBy: guru.name,
       });
 
-      return res.json({ success: true, message: `Berhasil Absen Masuk pukul ${currentTime} WIB!`, record: buildReturnRecord(absensi) });
+      return res.json({
+        success: true,
+        engine: 'v4-gps-bypass',
+        message: `Berhasil Absen Masuk pukul ${currentTime} WIB!`,
+        record: buildReturnRecord(absensi),
+      });
     } else if (type === 'out') {
       if (!absensi || !absensi.jamMasuk) return res.json({ success: false, message: 'Anda belum absen masuk' });
       if (absensi.jamPulang) {
@@ -838,13 +909,37 @@ app.post('/api/guru/absen', requireRole('admin', 'guru', 'staff', 'kepsek'), asy
         });
       } catch (updErr) {
         if (isMissingColumnError(updErr)) {
-          absensi = await prisma.absensiGuru.update({
-            where: { id: absensi.id },
-            data: { jamPulang: currentTime, jarakMeter: serverDistance },
-            select: ABSENSI_GURU_CORE_SELECT,
-          });
+          try {
+            absensi = await prisma.absensiGuru.update({
+              where: { id: absensi.id },
+              data: { jamPulang: currentTime, jarakMeter: serverDistance },
+              select: ABSENSI_GURU_CORE_SELECT,
+            });
+          } catch (coreUpdErr) {
+            console.warn('Core Prisma check-out fallback to parameterized SQL:', coreUpdErr.message);
+            absensi = await saveAbsensiGuruRawSql({
+              existingId: absensi.id,
+              guruId: guru.id,
+              jktDateStr,
+              status: null,
+              sumber: null,
+              jamMasuk: null,
+              jamPulang: currentTime,
+              jarakMeter: serverDistance,
+            });
+          }
         } else {
-          throw updErr;
+          console.warn('Prisma check-out unexpected error, retrying parameterized SQL:', updErr.message);
+          absensi = await saveAbsensiGuruRawSql({
+            existingId: absensi.id,
+            guruId: guru.id,
+            jktDateStr,
+            status: null,
+            sumber: null,
+            jamMasuk: null,
+            jamPulang: currentTime,
+            jarakMeter: serverDistance,
+          });
         }
       }
 
@@ -855,13 +950,21 @@ app.post('/api/guru/absen', requireRole('admin', 'guru', 'staff', 'kepsek'), asy
         updatedBy: guru.name,
       });
 
-      return res.json({ success: true, message: `Berhasil Absen Pulang pukul ${currentTime} WIB!`, record: buildReturnRecord(absensi) });
+      return res.json({
+        success: true,
+        engine: 'v4-gps-bypass',
+        message: `Berhasil Absen Pulang pukul ${currentTime} WIB!`,
+        record: buildReturnRecord(absensi),
+      });
     }
   } catch (err) {
     console.error('POST /api/guru/absen error:', err);
-    res.status(500).json({ success: false, error: err.message });
+    res.status(500).json({ success: false, engine: 'v4-gps-bypass', error: err.message });
   }
-});
+};
+
+app.post('/api/guru/absen', requireRole('admin', 'guru', 'staff', 'kepsek'), handleGuruAbsenGps);
+app.post('/api/teacher-attendance/gps', requireRole('admin', 'guru', 'staff', 'kepsek'), handleGuruAbsenGps);
 
 // 3b. Guru Absensi (POST Manual Admin)
 app.post('/api/guru/absen/manual', requireRole('admin', 'staff'), async (req, res) => {

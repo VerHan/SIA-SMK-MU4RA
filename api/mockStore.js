@@ -398,7 +398,7 @@ export function createMockApiRouter() {
 
   // --- Health & Keep-Alive ---
   router.get('/health', (req, res) => {
-    res.json({ ok: true, mode: 'memory', absensiEngine: 'v3-findFirst', message: 'Server SIA SMK MU4RA Berjalan!' });
+    res.json({ ok: true, mode: 'memory', absensiEngine: 'v4-gps-bypass', message: 'Server SIA SMK MU4RA Berjalan!' });
   });
 
   router.get('/ping', (req, res) => {
@@ -1834,7 +1834,7 @@ export function createMockApiRouter() {
     })));
   });
 
-  router.post('/guru/absen', requireRole('admin', 'guru', 'staff', 'kepsek'), (req, res) => {
+  const handleMockGuruAbsenGps = (req, res) => {
     const { teacherName, teacherId, guruId, type, coords } = req.body || {};
     if (type !== 'in' && type !== 'out') {
       return res.status(400).json({ success: false, message: 'Tipe absen tidak valid' });
@@ -1963,8 +1963,15 @@ export function createMockApiRouter() {
       teacherId: guru.id,
       updatedBy: guru.name,
     });
-    return res.json({ success: true, message: `Berhasil Absen Pulang pukul ${timeStr} WIB!`, record: toRecord(absensiGuruList[idx]) });
-  });
+    return res.json({
+      success: true,
+      engine: 'v4-gps-bypass',
+      message: `Berhasil Absen Pulang pukul ${timeStr} WIB!`,
+      record: toRecord(absensiGuruList[idx]),
+    });
+  };
+  router.post('/guru/absen', requireRole('admin', 'guru', 'staff', 'kepsek'), handleMockGuruAbsenGps);
+  router.post('/teacher-attendance/gps', requireRole('admin', 'guru', 'staff', 'kepsek'), handleMockGuruAbsenGps);
 
   router.post('/guru/absen/manual', requireRole('admin', 'staff'), (req, res) => {
     const { guruId, tanggal, status, jamMasuk, jamPulang, keterangan } = req.body || {};

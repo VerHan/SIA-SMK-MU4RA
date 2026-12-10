@@ -662,10 +662,16 @@ export async function submitTeacherAttendance({ teacherName, teacherId, type, co
           ...(Number.isFinite(rawAccuracy) && rawAccuracy > 0 ? { accuracy: Math.round(rawAccuracy) } : {}),
         }
       : null;
-    const res = await apiFetch('/api/guru/absen', {
+    let res = await apiFetch('/api/teacher-attendance/gps', {
       method: 'POST',
       body: { teacherName, teacherId, type, coords: normalizedCoords },
     });
+    if (res.status === 404) {
+      res = await apiFetch('/api/guru/absen', {
+        method: 'POST',
+        body: { teacherName, teacherId, type, coords: normalizedCoords },
+      });
+    }
     if (res.ok && res.data) {
       if (!res.data.success) {
         return {
