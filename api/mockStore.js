@@ -1879,9 +1879,25 @@ export function createMockApiRouter() {
         (normalizedTargetName && String(g.name || '').trim().toLowerCase() === normalizedTargetName)
     );
     if (!guru && targetName) {
-      guru = { id: targetGuruId || req.authUser?.id || newId(), name: targetName };
+      guru = {
+        id: targetGuruId || newId(),
+        nip: '-',
+        name: targetName,
+        subject: req.authUser?.role === 'guru' ? 'Guru Mapel' : 'Staf / Manajemen',
+        phone: '-',
+        role: req.authUser?.role || 'guru',
+      };
+      guruList.push(guru);
     }
     if (!guru) return res.status(404).json({ success: false, message: 'Data profil guru tidak ditemukan.' });
+    const isSelfAttendance = !isAdmin || (!teacherId && !guruId && !teacherName);
+    if (isSelfAttendance && req.authUser?.id && req.authUser.teacherId !== guru.id) {
+      const uIdx = users.findIndex(u => u.id === req.authUser.id);
+      if (uIdx !== -1) {
+        users[uIdx] = { ...users[uIdx], teacherId: guru.id };
+        tokenVersionGuard.invalidateUserSession(req.authUser.id);
+      }
+    }
 
     const { dateStr } = getJakartaNow();
     const timeStr = formatJakartaTimeHHMM(new Date());

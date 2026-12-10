@@ -123,6 +123,9 @@ export default function AbsenGuruGPSPage() {
 
     if (res.success) {
       setToast({ type: 'success', message: res.message });
+      if (res.record?.teacherId && res.record.teacherId !== user?.teacherId) {
+        window.dispatchEvent(new CustomEvent('sia-user-roles-updated'));
+      }
       loadHistory();
     } else {
       if (res.geofence) {

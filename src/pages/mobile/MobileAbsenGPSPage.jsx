@@ -252,6 +252,9 @@ export default function MobileAbsenGPSPage() {
         if (res.record) {
           setTodayRecord(res.record);
           setCachedAttendance(user?.name, today, res.record);
+          if (res.record.teacherId && res.record.teacherId !== user?.teacherId) {
+            window.dispatchEvent(new CustomEvent('sia-user-roles-updated'));
+          }
         }
         /* Reset koordinat setelah absen berhasil agar sesi pulang wajib deteksi ulang di area sekolah */
         setCoords(null);
