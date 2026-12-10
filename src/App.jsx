@@ -102,6 +102,7 @@ const MobileSettingsPage = safeLazy(() => import('./pages/mobile/MobileSettingsP
 const MobileGuardianPage = safeLazy(() => import('./pages/mobile/MobileGuardianPage'));
 const MobileAbsenPiketPage = safeLazy(() => import('./pages/mobile/MobileAbsenPiketPage'));
 const MobileWaliKelasPage = safeLazy(() => import('./pages/mobile/MobileWaliKelasPage'));
+const MobileMonitoringKelasPage = safeLazy(() => import('./pages/mobile/MobileMonitoringKelasPage'));
 
 /**
  * LastRouteTracker — Menyimpan halaman SIA terakhir yang dibuka (preferensi navigasi saja)
@@ -217,12 +218,13 @@ export default function App() {
                   <Route path="/app" element={<RootRedirect />} />
                   <Route path="/app/home" element={<RoleGuard allowedRoles={['admin', 'guru', 'staff', 'kepsek']} fallback={<Navigate to="/app/monitoring-anak" replace />}><MobileHomePage /></RoleGuard>} />
                   <Route path="/app/absen-gps" element={<RoleGuard allowedRoles={['admin', 'guru', 'staff', 'kepsek']} fallback={<Navigate to="/app/monitoring-anak" replace />}><MobileAbsenGPSPage /></RoleGuard>} />
-                  <Route path="/app/absen-mapel" element={<RoleGuard allowedRoles={['admin', 'guru']}><MobileAbsenMapelPage /></RoleGuard>} />
+                  <Route path="/app/absen-mapel" element={<RoleGuard requiredCapability="canTeachSubjects"><MobileAbsenMapelPage /></RoleGuard>} />
                   <Route path="/app/absen-piket" element={<RoleGuard requiredCapability="canInputPiket"><MobileAbsenPiketPage /></RoleGuard>} />
                   <Route path="/app/wali-kelas" element={<RoleGuard requiredCapability="canMonitorHomeroom"><MobileWaliKelasPage /></RoleGuard>} />
+                  <Route path="/app/monitoring-kelas" element={<RoleGuard requiredCapability="canSuperviseClasses"><MobileMonitoringKelasPage /></RoleGuard>} />
                   <Route path="/app/monitoring-anak" element={<RoleGuard allowedRoles={['wali_murid', 'admin']}><MobileGuardianPage /></RoleGuard>} />
                   <Route path="/app/jadwal" element={<RoleGuard allowedRoles={['admin', 'guru', 'staff', 'kepsek']} fallback={<Navigate to="/app/monitoring-anak" replace />}><MobileJadwalPage /></RoleGuard>} />
-                  <Route path="/app/nilai" element={<RoleGuard allowedRoles={['admin', 'guru', 'kepsek']}><MobileNilaiPage /></RoleGuard>} />
+                  <Route path="/app/nilai" element={<RoleGuard requiredCapability={['canTeachSubjects', 'canSuperviseClasses']}><MobileNilaiPage /></RoleGuard>} />
                   <Route path="/app/sikap" element={<RoleGuard allowedRoles={['admin', 'guru', 'kepsek']}><MobileSikapPage /></RoleGuard>} />
                   <Route path="/app/notif" element={<MobileNotifPage />} />
                   <Route path="/app/profil" element={<MobileProfilPage />} />
@@ -251,12 +253,12 @@ export default function App() {
                   {/* Akademik */}
                   <Route path="/dashboard/siswa" element={<DataSiswaPage />} />
                   <Route path="/dashboard/guru" element={<ManajemenGuruPage />} />
-                  <Route path="/dashboard/wali-kelas" element={<WaliKelasPage />} />
+                  <Route path="/dashboard/wali-kelas" element={<RoleGuard requiredCapability="canMonitorHomeroom"><WaliKelasPage /></RoleGuard>} />
                   <Route path="/dashboard/jadwal" element={<JadwalPage />} />
                   
                   {/* Monitoring */}
                   <Route path="/dashboard/absensi" element={<AbsensiPage />} />
-                  <Route path="/dashboard/monitoring-mapel" element={<MonitoringMapelPage />} />
+                  <Route path="/dashboard/monitoring-mapel" element={<RoleGuard requiredCapability="canSuperviseClasses"><MonitoringMapelPage /></RoleGuard>} />
                   <Route path="/dashboard/absensi-guru" element={<AbsensiGuruPage />} />
                   <Route path="/dashboard/nilai" element={<NilaiPage />} />
                   <Route path="/dashboard/poin-sikap" element={<PoinSikapPage />} />
@@ -264,7 +266,7 @@ export default function App() {
                   {/* Guru Tools */}
                   <Route path="/dashboard/absen-guru" element={<AbsenGuruGPSPage />} />
                   <Route path="/dashboard/guru-absen-piket" element={<RoleGuard requiredCapability="canInputPiket"><GuruAbsenPiketPage /></RoleGuard>} />
-                  <Route path="/dashboard/guru-absen-mapel" element={<RoleGuard allowedRoles={['admin', 'guru']}><GuruAbsenMapelPage /></RoleGuard>} />
+                  <Route path="/dashboard/guru-absen-mapel" element={<RoleGuard requiredCapability="canTeachSubjects"><GuruAbsenMapelPage /></RoleGuard>} />
                   
                   {/* Publikasi & PPDB */}
                   <Route path="/dashboard/berita" element={<RoleGuard allowedRoles={['admin', 'staff']}><ManajemenBeritaPage /></RoleGuard>} />

@@ -30,13 +30,18 @@ import {
   formatJakartaTimeHHMM,
   hashPassword,
   hashPasswordAsync,
+  isTeacherAssignedToPair,
+  normalizeFunctionalRoles,
   normalizeRole,
+  normalizeTeachingAssignments,
+  resolveFunctionalRoles,
   verifyPasswordAsync,
   setAuthNoStoreHeaders,
   setSessionCookie,
   signToken,
   isValidRole,
   requireAuth,
+  requireCapability,
   requirePiketAccess,
   requireRole,
   requireStudentReadAccess,
@@ -83,27 +88,42 @@ export function createMockApiRouter() {
   const router = express.Router();
 
   // Seed users with scrypt-hashed passwords (zero plaintext in memory)
-  // guru1 = Guru Piket + Wali Kelas XI TKJ 1; guru2 = Guru Reguler (Non-Piket) + Wali Kelas X RPL 1
+  // guru1 = Guru Piket + Wali Kelas XI TKJ 1 + Guru Mapel; guru2 = Wali Kelas X RPL 1 + Guru Mapel
   const seedUsers = [
-    ...MOCK_USERS.map(u => ({
-      id: u.id,
-      username: u.username,
-      password: hashPassword(u.password),
-      name: u.name,
-      role: u.role,
-      isPiket: u.username === 'guru1' ? true : Boolean(u.isPiket),
-      isActive: true,
-      tokenVersion: 1,
-      teacherId: u.teacherId || null,
-      studentId: u.studentId || null,
-      createdAt: new Date().toISOString(),
-    })),
+    ...MOCK_USERS.map(u => {
+      const role = normalizeRole(u.role);
+      let roles = [];
+      if (role === 'guru') {
+        roles = u.username === 'guru1'
+          ? ['guru_piket', 'wali_kelas', 'guru_mapel']
+          : ['guru_mapel', ...(u.isPiket ? ['guru_piket'] : [])];
+      } else if (role === 'kepsek') {
+        roles = ['kepsek'];
+      } else if (role === 'staff') {
+        roles = ['guru_piket'];
+      }
+      return {
+        id: u.id,
+        username: u.username,
+        password: hashPassword(u.password),
+        name: u.name,
+        role,
+        roles,
+        isPiket: roles.includes('guru_piket'),
+        isActive: true,
+        tokenVersion: 1,
+        teacherId: u.teacherId || null,
+        studentId: u.studentId || null,
+        createdAt: new Date().toISOString(),
+      };
+    }),
     {
       id: 'u006',
       username: 'guru2',
       password: hashPassword('guru123'),
       name: 'Siti Nurhaliza, S.Kom.',
       role: 'guru',
+      roles: ['wali_kelas', 'guru_mapel'],
       isPiket: false,
       isActive: true,
       tokenVersion: 1,
@@ -117,7 +137,23 @@ export function createMockApiRouter() {
   const tokenVersionGuard = createTokenVersionGuard({
     lookupUserState: async (userId) => {
       const u = users.find(x => x.id === userId);
-      return u ? { id: u.id, isActive: u.isActive !== false, tokenVersion: u.tokenVersion || 1 } : null;
+      if (!u) return null;
+      const safe = buildSafeAuthUser(u);
+      return {
+        id: safe.id,
+        isActive: safe.isActive !== false,
+        tokenVersion: safe.tokenVersion || 1,
+        authContext: {
+          role: safe.role,
+          roles: safe.roles,
+          isPiket: safe.isPiket,
+          teacherId: safe.teacherId,
+          studentId: safe.studentId,
+          homeroomClasses: safe.homeroomClasses,
+          teachingAssignments: safe.teachingAssignments,
+          capabilities: safe.capabilities,
+        },
+      };
     },
   });
   router.use(tokenVersionGuard.middleware);
@@ -230,6 +266,29 @@ export function createMockApiRouter() {
   let masterSesiList = MOCK_TIME_SLOTS.map((s, idx) => ({ id: `sesi-${idx + 1}`, order: idx, ...s }));
   let kalenderList = MOCK_ACADEMIC_CALENDAR.map(k => ({ ...k }));
   let jadwalList = MOCK_SCHEDULE.map(j => ({ ...j }));
+
+  // Seed PenugasanMengajar (teacherId + subjectId + kelasId) from initial MOCK_SCHEDULE
+  let penugasanMengajarList = (() => {
+    const seen = new Set();
+    const seeded = [];
+    for (const j of jadwalList) {
+      const teacher = guruList.find(g => (j.teacherId && g.id === j.teacherId) || g.name === j.teacher);
+      const subject = mapelList.find(m => (j.subjectId && m.id === j.subjectId) || m.nama === j.subject);
+      const kelas = kelasList.find(k => (j.kelasId && k.id === j.kelasId) || k.name === j.class);
+      if (!teacher || !subject || !kelas) continue;
+      const key = `${teacher.id}::${subject.id}::${kelas.id}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      seeded.push({
+        id: newId(),
+        teacherId: teacher.id,
+        subjectId: subject.id,
+        kelasId: kelas.id,
+      });
+    }
+    return seeded;
+  })();
+
   let absensiPiketList = MOCK_ATTENDANCE.map(a => ({
     ...a,
     tahunAjarId: a.tahunAjarId || initialActiveYearId,
@@ -369,31 +428,86 @@ export function createMockApiRouter() {
     res.status(200).json({ success: true, history: heartbeats.slice(0, 5) });
   });
 
-  const buildSafeAuthUser = (user) => {
+  const getTeacherAssignments = (teacherId) => {
+    if (!teacherId) return [];
+    return normalizeTeachingAssignments(
+      penugasanMengajarList
+        .filter(p => p.teacherId === teacherId)
+        .map(p => {
+          const subject = mapelList.find(m => m.id === p.subjectId);
+          const kelas = kelasList.find(k => k.id === p.kelasId);
+          return {
+            subjectId: p.subjectId,
+            subjectName: subject?.nama || null,
+            kelasId: p.kelasId,
+            className: kelas?.name || null,
+          };
+        })
+    );
+  };
+
+  const syncMockHomeroom = ({ teacherId, wantsWaliRole, homeroomClassIds }) => {
+    if (!teacherId) return;
+    if (!wantsWaliRole) {
+      kelasList = kelasList.map(k => (k.teacherId === teacherId ? { ...k, teacherId: null } : k));
+      return;
+    }
+    if (!Array.isArray(homeroomClassIds)) return;
+    const targetSet = new Set(homeroomClassIds.map(id => String(id).trim()).filter(Boolean));
+    kelasList = kelasList.map(k => {
+      if (targetSet.has(k.id)) return { ...k, teacherId };
+      if (k.teacherId === teacherId) return { ...k, teacherId: null };
+      return k;
+    });
+  };
+
+  const syncMockTeachingAssignments = ({ teacherId, teachingAssignments }) => {
+    if (!teacherId || !Array.isArray(teachingAssignments)) return;
+    const normalized = normalizeTeachingAssignments(teachingAssignments);
+    penugasanMengajarList = [
+      ...penugasanMengajarList.filter(p => p.teacherId !== teacherId),
+      ...normalized.map(a => ({
+        id: newId(),
+        teacherId,
+        subjectId: a.subjectId,
+        kelasId: a.kelasId,
+      })),
+    ];
+  };
+
+  function buildSafeAuthUser(user) {
     const homeroomClasses = user.teacherId
       ? kelasList
           .filter(k => k.teacherId === user.teacherId)
           .map(k => ({ id: k.id, name: k.name }))
       : [];
+    const teachingAssignments = user.teacherId ? getTeacherAssignments(user.teacherId) : [];
     const normalizedRole = normalizeRole(user.role);
-    const isPiket = normalizedRole === 'guru' ? Boolean(user.isPiket) : false;
+    const roles = resolveFunctionalRoles(
+      { role: normalizedRole, roles: user.roles, isPiket: user.isPiket },
+      homeroomClasses,
+      teachingAssignments
+    );
+    const isPiket = roles.includes('guru_piket');
     const baseUser = {
       id: user.id,
       username: user.username,
       name: user.name,
       role: normalizedRole,
+      roles,
       isPiket,
       isActive: user.isActive !== false,
       tokenVersion: Number(user.tokenVersion) || 1,
       teacherId: user.teacherId || null,
       studentId: user.studentId || null,
       homeroomClasses,
+      teachingAssignments,
     };
     return {
       ...baseUser,
-      capabilities: buildUserCapabilities(baseUser, homeroomClasses),
+      capabilities: buildUserCapabilities(baseUser, homeroomClasses, teachingAssignments),
     };
-  };
+  }
 
   // --- Auth & User Management ---
   router.post('/auth/login', validateBody(loginSchema), async (req, res) => {
@@ -499,43 +613,132 @@ export function createMockApiRouter() {
   });
 
   router.post('/users', requireRole('admin'), validateBody(userCreateSchema), async (req, res) => {
-    const { username, password, name, role, isPiket, isActive, teacherId, studentId } = req.validatedBody;
+    const {
+      username,
+      password,
+      name,
+      role,
+      roles,
+      isPiket,
+      isActive,
+      teacherId,
+      studentId,
+      homeroomClassIds,
+      teachingAssignments,
+    } = req.validatedBody;
     const cleanUsername = String(username).trim();
     const cleanName = String(name).trim();
     if (users.some(u => u.username.toLowerCase() === cleanUsername.toLowerCase())) {
       return res.status(400).json({ success: false, error: `Username "${cleanUsername}" sudah digunakan.` });
     }
+    const supportsTeacherLink = role === 'guru' || role === 'kepsek' || role === 'staff';
+    const cleanTeacherId = supportsTeacherLink && teacherId ? String(teacherId).trim() : null;
+    const cleanStudentId = role === 'wali_murid' && studentId ? String(studentId).trim() : null;
+
+    let cleanRoles = [];
+    if (supportsTeacherLink) {
+      cleanRoles = Array.isArray(roles)
+        ? normalizeFunctionalRoles(roles)
+        : (role === 'kepsek'
+            ? ['kepsek']
+            : role === 'staff'
+              ? ['guru_piket']
+              : ['guru_mapel', ...(isPiket ? ['guru_piket'] : [])]);
+    }
+    if (cleanRoles.includes('wali_kelas') && !cleanTeacherId) {
+      return res.status(400).json({ success: false, error: 'Role Wali Kelas wajib dihubungkan dengan Data Guru.' });
+    }
+    if (cleanRoles.includes('guru_mapel') && Array.isArray(teachingAssignments) && teachingAssignments.length > 0 && !cleanTeacherId) {
+      return res.status(400).json({ success: false, error: 'Penugasan Mapel & Kelas wajib dihubungkan dengan Data Guru.' });
+    }
+
     const created = {
       id: newId(),
       username: cleanUsername,
       password: await hashPasswordAsync(password),
       name: cleanName,
       role,
-      isPiket: role === 'guru' ? Boolean(isPiket) : false,
+      roles: cleanRoles,
+      isPiket: cleanRoles.includes('guru_piket'),
       isActive: isActive !== false,
       tokenVersion: 1,
-      teacherId: role === 'guru' && teacherId ? String(teacherId).trim() : null,
-      studentId: role === 'wali_murid' && studentId ? String(studentId).trim() : null,
+      teacherId: cleanTeacherId,
+      studentId: cleanStudentId,
       createdAt: new Date().toISOString(),
     };
     users.push(created);
+
+    if (cleanTeacherId) {
+      if (cleanRoles.includes('wali_kelas') && Array.isArray(homeroomClassIds)) {
+        syncMockHomeroom({ teacherId: cleanTeacherId, wantsWaliRole: true, homeroomClassIds });
+        tokenVersionGuard.clearAllSessionCache();
+      }
+      if (Array.isArray(teachingAssignments)) {
+        syncMockTeachingAssignments({ teacherId: cleanTeacherId, teachingAssignments });
+      }
+    }
+
+    const safe = buildSafeAuthUser(created);
     await logAudit(req, {
       action: 'USER_CREATE',
       target: `${created.name} (@${created.username})`,
-      detail: { role: created.role, isPiket: created.isPiket },
+      detail: {
+        role: created.role,
+        roles: safe.roles,
+        homeroomClasses: safe.homeroomClasses.map(c => c.name),
+        teachingAssignmentsCount: safe.teachingAssignments.length,
+      },
     });
-    res.json({ success: true, data: buildSafeAuthUser(created), message: 'Akun pengguna berhasil dibuat.' });
+    res.json({ success: true, data: safe, message: 'Akun pengguna berhasil dibuat.' });
   });
 
   router.put('/users/:id', requireRole('admin'), validateBody(userUpdateSchema), async (req, res) => {
     const idx = users.findIndex(u => u.id === req.params.id);
     if (idx === -1) return res.status(404).json({ success: false, error: 'Akun tidak ditemukan.' });
     const prev = users[idx];
-    const { name, role, isPiket, isActive, password, teacherId, studentId } = req.validatedBody;
+    const {
+      name,
+      role,
+      roles,
+      isPiket,
+      isActive,
+      password,
+      teacherId,
+      studentId,
+      homeroomClassIds,
+      teachingAssignments,
+    } = req.validatedBody;
     if (req.params.id === req.authUser.id && isActive === false) {
       return res.status(400).json({ success: false, error: 'Anda tidak dapat menonaktifkan akun Anda sendiri.' });
     }
     const nextRole = role !== undefined ? role : prev.role;
+    const supportsTeacherLink = nextRole === 'guru' || nextRole === 'kepsek' || nextRole === 'staff';
+    const nextTeacherId = supportsTeacherLink
+      ? (teacherId !== undefined ? (teacherId ? String(teacherId).trim() : null) : prev.teacherId)
+      : null;
+    const nextStudentId = nextRole === 'wali_murid'
+      ? (studentId !== undefined ? (studentId ? String(studentId).trim() : null) : prev.studentId)
+      : null;
+
+    let nextRoles = normalizeFunctionalRoles(prev.roles);
+    if (roles !== undefined) {
+      nextRoles = supportsTeacherLink ? normalizeFunctionalRoles(roles) : [];
+    } else if (role !== undefined && !supportsTeacherLink) {
+      nextRoles = [];
+    } else if (isPiket !== undefined && nextRole === 'guru') {
+      const set = new Set(nextRoles);
+      if (isPiket) set.add('guru_piket');
+      else set.delete('guru_piket');
+      nextRoles = [...set];
+    }
+
+    if (nextRoles.includes('wali_kelas') && !nextTeacherId) {
+      return res.status(400).json({ success: false, error: 'Role Wali Kelas wajib dihubungkan dengan Data Guru.' });
+    }
+    if (nextRoles.includes('guru_mapel') && Array.isArray(teachingAssignments) && teachingAssignments.length > 0 && !nextTeacherId) {
+      return res.status(400).json({ success: false, error: 'Penugasan Mapel & Kelas wajib dihubungkan dengan Data Guru.' });
+    }
+
     const hashedPassword = password && String(password).trim() ? await hashPasswordAsync(password) : null;
     const nextActive = isActive !== undefined ? Boolean(isActive) : prev.isActive !== false;
     const shouldRevoke = Boolean(hashedPassword) || nextRole !== prev.role || nextActive === false;
@@ -545,21 +748,51 @@ export function createMockApiRouter() {
       ...prev,
       ...(name && String(name).trim() ? { name: String(name).trim() } : {}),
       role: nextRole,
-      isPiket: nextRole === 'guru' ? Boolean(isPiket !== undefined ? isPiket : prev.isPiket) : false,
+      roles: nextRoles,
+      isPiket: nextRoles.includes('guru_piket'),
       isActive: nextActive,
       tokenVersion: nextTokenVersion,
       ...(hashedPassword ? { password: hashedPassword } : {}),
-      ...(teacherId !== undefined ? { teacherId: nextRole === 'guru' && teacherId ? String(teacherId).trim() : null } : {}),
-      ...(studentId !== undefined ? { studentId: nextRole === 'wali_murid' && studentId ? String(studentId).trim() : null } : {}),
+      teacherId: nextTeacherId,
+      studentId: nextStudentId,
     };
-    if (shouldRevoke) {
-      tokenVersionGuard.invalidateUserSession(prev.id);
+
+    if (roles !== undefined || homeroomClassIds !== undefined) {
+      const targetTeacherForHomeroom = nextTeacherId || prev.teacherId;
+      if (targetTeacherForHomeroom) {
+        const wantsWali = nextRoles.includes('wali_kelas') && Boolean(nextTeacherId);
+        syncMockHomeroom({
+          teacherId: targetTeacherForHomeroom,
+          wantsWaliRole: wantsWali,
+          homeroomClassIds: wantsWali ? homeroomClassIds : [],
+        });
+        tokenVersionGuard.clearAllSessionCache();
+      }
     }
+    if (nextTeacherId && Array.isArray(teachingAssignments)) {
+      syncMockTeachingAssignments({ teacherId: nextTeacherId, teachingAssignments });
+    }
+
+    tokenVersionGuard.invalidateUserSession(prev.id);
+    if (shouldRevoke) {
+      realtimeHub.revokeUser(prev.id);
+    } else {
+      realtimeHub.publish({
+        type: 'user:roles_updated',
+        userId: prev.id,
+        roles: nextRoles,
+      });
+    }
+
+    const safe = buildSafeAuthUser(users[idx]);
     await logAudit(req, {
       action: hashedPassword ? 'USER_PASSWORD_RESET' : nextActive === false ? 'USER_DEACTIVATE' : 'USER_UPDATE',
       target: `${users[idx].name} (@${users[idx].username})`,
       detail: {
         roleChanged: nextRole !== prev.role ? `${prev.role} -> ${nextRole}` : undefined,
+        roles: safe.roles,
+        homeroomClasses: safe.homeroomClasses.map(c => c.name),
+        teachingAssignmentsCount: safe.teachingAssignments.length,
         passwordReset: Boolean(hashedPassword),
         isActive: nextActive,
         sessionsRevoked: shouldRevoke,
@@ -567,10 +800,10 @@ export function createMockApiRouter() {
     });
     res.json({
       success: true,
-      data: buildSafeAuthUser(users[idx]),
+      data: safe,
       message: shouldRevoke
         ? 'Akun diperbarui & sesi perangkat lama otomatis diputus.'
-        : 'Akun pengguna berhasil diperbarui.',
+        : 'Akun, peran, dan penugasan berhasil diperbarui.',
     });
   });
 
@@ -1211,11 +1444,14 @@ export function createMockApiRouter() {
     res.json(bundle);
   });
 
-  // --- Monitoring Wali Kelas (strictly scoped to Kelas.teacherId for role 'guru') ---
-  router.get('/monitoring/homeroom', requireRole('guru', 'admin', 'kepsek', 'staff'), (req, res) => {
+  // --- Monitoring Wali Kelas (strictly scoped to Kelas.teacherId & wali_kelas role) ---
+  router.get('/monitoring/homeroom', requireCapability('canMonitorHomeroom'), (req, res) => {
     const { month, kelas: kelasQuery } = req.query;
-    const assignedClasses = req.authUser.role === 'guru'
-      ? kelasList.filter(k => req.authUser.teacherId && k.teacherId === req.authUser.teacherId)
+    const canViewAllClasses = req.authUser.role === 'admin' || req.authUser.role === 'staff' || req.authUser.capabilities?.canSuperviseClasses;
+    const assignedClasses = !canViewAllClasses
+      ? ((req.authUser.roles || []).includes('wali_kelas') && req.authUser.teacherId
+          ? kelasList.filter(k => k.teacherId === req.authUser.teacherId)
+          : [])
       : [...kelasList].sort((a, b) => a.name.localeCompare(b.name));
 
     if (assignedClasses.length === 0) {
@@ -1261,8 +1497,8 @@ export function createMockApiRouter() {
     });
   });
 
-  // --- Monitoring Kelas (CCTV Real-time) ---
-  router.get('/monitoring/kelas', requireRole('admin', 'guru', 'staff', 'kepsek'), (req, res) => {
+  // --- Monitoring Kelas (Pengawas Kelas Live — Kepsek & Admin) ---
+  router.get('/monitoring/kelas', requireCapability('canSuperviseClasses'), (req, res) => {
     const days = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'];
     const { dateStr } = getJakartaNow();
     const day = req.query.day || days[new Date().getDay()] || 'Senin';
@@ -1276,15 +1512,19 @@ export function createMockApiRouter() {
     );
 
     const items = kelasList.map(k => {
+      const totalStudents = siswaList.filter(s => s.class === k.name && (s.status || 'aktif') === 'aktif').length || k.totalStudents || 0;
       const sched = jadwalList.find(j => j.day === day && j.jamKe === jamKe && j.class === k.name);
       if (!sched) {
         return {
           kelasId: k.id,
           kelasName: k.name,
           major: k.major,
+          totalStudents,
           status: 'tidak_ada_jadwal',
           schedule: null,
           absenCount: 0,
+          attendanceSummary: { hadir: 0, izin: 0, sakit: 0, alpha: 0 },
+          absentStudents: [],
         };
       }
       const mapelEntries = absensiMapelList.filter(
@@ -1294,12 +1534,25 @@ export function createMockApiRouter() {
       if (mapelEntries.length > 0) status = 'selesai';
       else if (guruPresentSet.has(sched.teacherId)) status = 'guru_hadir';
 
+      const attendanceSummary = {
+        hadir: mapelEntries.filter(e => e.status === 'hadir').length,
+        izin: mapelEntries.filter(e => e.status === 'izin').length,
+        sakit: mapelEntries.filter(e => e.status === 'sakit').length,
+        alpha: mapelEntries.filter(e => e.status === 'alpha').length,
+      };
+      const absentStudents = mapelEntries
+        .filter(e => e.status !== 'hadir')
+        .map(e => ({ name: e.studentName || '-', status: e.status }));
+
       return {
         kelasId: k.id,
         kelasName: k.name,
         major: k.major,
+        totalStudents,
         status,
         absenCount: mapelEntries.length,
+        attendanceSummary,
+        absentStudents,
         schedule: {
           id: sched.id,
           subjectId: sched.subjectId,
@@ -1331,7 +1584,7 @@ export function createMockApiRouter() {
     res.json(list);
   });
 
-  router.post('/nilai', requireRole('admin', 'guru'), (req, res) => {
+  router.post('/nilai', requireCapability('canInputGrades'), (req, res) => {
     const { studentId, mapelId, subject, type, score, maxScore, semester } = req.body || {};
     const numScore = Number(score);
     const mapel = mapelList.find(m => (mapelId && m.id === mapelId) || (subject && m.nama === subject));
@@ -1341,11 +1594,28 @@ export function createMockApiRouter() {
       return res.status(400).json({ success: false, error: 'Siswa, mapel, jenis, dan nilai (0–100) wajib diisi dengan benar.' });
     }
     const student = siswaList.find(s => s.id === studentId);
+    if (!student) {
+      return res.status(404).json({ success: false, error: 'Data siswa tidak ditemukan.' });
+    }
+    const studentClass = kelasList.find(k => k.name === student.class) || null;
+    if (
+      !isTeacherAssignedToPair(req.authUser, {
+        subjectId: resolvedMapelId,
+        subjectName: resolvedSubject,
+        kelasId: studentClass?.id || null,
+        className: studentClass?.name || student.class || null,
+      })
+    ) {
+      return res.status(403).json({
+        success: false,
+        error: `Anda tidak memiliki penugasan nilai untuk ${resolvedSubject} di kelas ${student.class || '-'}.`,
+      });
+    }
     const created = {
       id: newId(),
       studentId,
-      studentName: student?.name || '-',
-      class: student?.class || '-',
+      studentName: student.name || '-',
+      class: student.class || '-',
       mapelId: resolvedMapelId,
       subject: resolvedSubject,
       type: String(type).trim(),
@@ -1357,7 +1627,7 @@ export function createMockApiRouter() {
     res.json({ success: true, data: created, message: 'Nilai siswa berhasil disimpan.' });
   });
 
-  router.put('/nilai/:id', requireRole('admin', 'guru'), (req, res) => {
+  router.put('/nilai/:id', requireCapability('canInputGrades'), (req, res) => {
     const idx = nilaiList.findIndex(n => n.id === req.params.id);
     if (idx === -1) return res.status(404).json({ success: false, error: 'Data nilai tidak ditemukan.' });
     const { mapelId, subject, type, score, maxScore, semester } = req.body || {};
@@ -1367,7 +1637,21 @@ export function createMockApiRouter() {
     }
     const mapel = (mapelId || subject)
       ? mapelList.find(m => (mapelId && m.id === mapelId) || (subject && m.nama === subject))
-      : null;
+      : mapelList.find(m => m.id === nilaiList[idx].mapelId || m.nama === nilaiList[idx].subject);
+    const studentClass = kelasList.find(k => k.name === nilaiList[idx].class) || null;
+    if (
+      !isTeacherAssignedToPair(req.authUser, {
+        subjectId: mapel?.id || nilaiList[idx].mapelId,
+        subjectName: mapel?.nama || subject || nilaiList[idx].subject,
+        kelasId: studentClass?.id || null,
+        className: studentClass?.name || nilaiList[idx].class || null,
+      })
+    ) {
+      return res.status(403).json({
+        success: false,
+        error: `Anda tidak memiliki izin mengubah nilai ${mapel?.nama || nilaiList[idx].subject} di kelas ${nilaiList[idx].class || '-'}.`,
+      });
+    }
     nilaiList[idx] = {
       ...nilaiList[idx],
       ...(mapel ? { mapelId: mapel.id, subject: mapel.nama } : {}),
@@ -1385,16 +1669,29 @@ export function createMockApiRouter() {
     res.json({ success: true, data: nilaiList[idx], message: 'Nilai siswa berhasil diperbarui.' });
   });
 
-  router.delete('/nilai/:id', requireRole('admin', 'guru'), (req, res) => {
+  router.delete('/nilai/:id', requireCapability('canInputGrades'), (req, res) => {
     const target = nilaiList.find(n => n.id === req.params.id);
-    nilaiList = nilaiList.filter(n => n.id !== req.params.id);
-    if (target) {
-      logAudit(req, {
-        action: 'GRADE_DELETE',
-        target: `${target.studentName} (${target.subject} - ${target.type})`,
-        detail: { previousScore: target.score },
+    if (!target) return res.status(404).json({ success: false, error: 'Data nilai tidak ditemukan.' });
+    const studentClass = kelasList.find(k => k.name === target.class) || null;
+    if (
+      !isTeacherAssignedToPair(req.authUser, {
+        subjectId: target.mapelId,
+        subjectName: target.subject,
+        kelasId: studentClass?.id || null,
+        className: studentClass?.name || target.class || null,
+      })
+    ) {
+      return res.status(403).json({
+        success: false,
+        error: `Anda tidak memiliki izin menghapus nilai ${target.subject} di kelas ${target.class || '-'}.`,
       });
     }
+    nilaiList = nilaiList.filter(n => n.id !== req.params.id);
+    logAudit(req, {
+      action: 'GRADE_DELETE',
+      target: `${target.studentName} (${target.subject} - ${target.type})`,
+      detail: { previousScore: target.score },
+    });
     res.json({ success: true, message: 'Data nilai berhasil dihapus.' });
   });
 
@@ -2342,8 +2639,8 @@ export function createMockApiRouter() {
     res.json({ success: true, data: activated, message: 'Tahun ajar aktif berhasil diubah' });
   });
 
-  // --- Absensi Mapel ---
-  router.post('/absensi-mapel', requireRole('admin', 'guru'), (req, res) => {
+  // --- Absensi Mapel (divalidasi berdasarkan penugasan Mapel+Kelas) ---
+  router.post('/absensi-mapel', requireCapability('canTeachSubjects'), (req, res) => {
     const { records } = req.body || {};
     if (!Array.isArray(records) || records.length === 0) {
       return res.status(400).json({ success: false, error: 'Data absensi kosong' });
@@ -2358,24 +2655,41 @@ export function createMockApiRouter() {
       const student = siswaList.find(s => s.id === record.studentId);
       if (!student) continue;
       const mapelId = record.mapelId || record.subjectId;
-      const guruId =
-        req.authUser.role === 'guru' && req.authUser.teacherId
-          ? req.authUser.teacherId
-          : (record.guruId || record.teacherId || req.authUser?.teacherId || 'g001');
+      const mapel = mapelList.find(m => (mapelId && m.id === mapelId) || (record.subject && m.nama === record.subject));
+      const resolvedMapelId = mapel?.id || mapelId;
+      const resolvedSubjectName = mapel?.nama || record.subject || '-';
       const kelasName = record.class || record.kelasName || student.class || '-';
       const kelasObj = kelasList.find(k => k.id === record.kelasId || k.name === kelasName);
+
+      if (
+        !isTeacherAssignedToPair(req.authUser, {
+          subjectId: resolvedMapelId,
+          subjectName: resolvedSubjectName,
+          kelasId: kelasObj?.id || null,
+          className: kelasObj?.name || kelasName,
+        })
+      ) {
+        return res.status(403).json({
+          success: false,
+          error: `Anda tidak ditugaskan mengampu ${resolvedSubjectName} di kelas ${kelasObj?.name || kelasName}. Hubungi Admin jika penugasan mengajar belum diperbarui.`,
+        });
+      }
+
+      const guruId =
+        req.authUser.role !== 'admin' && req.authUser.teacherId
+          ? req.authUser.teacherId
+          : (record.guruId || record.teacherId || req.authUser?.teacherId || 'g001');
       const idx = absensiMapelList.findIndex(
-        a => a.studentId === record.studentId && a.mapelId === mapelId && a.date === record.date && Number(a.jamKe) === Number(record.jamKe)
+        a => a.studentId === record.studentId && a.mapelId === resolvedMapelId && a.date === record.date && Number(a.jamKe) === Number(record.jamKe)
       );
-      const mapel = mapelList.find(m => m.id === mapelId || m.nama === record.subject);
       const guru = guruList.find(g => g.id === guruId);
       if (!guru) continue;
       const item = {
         id: idx !== -1 ? absensiMapelList[idx].id : newId(),
         studentId: record.studentId,
         studentName: student.name,
-        mapelId: mapel?.id || mapelId,
-        subject: mapel?.nama || record.subject || '-',
+        mapelId: resolvedMapelId,
+        subject: resolvedSubjectName,
         guruId: guru.id,
         teacherName: guru.name,
         kelasId: kelasObj?.id || null,

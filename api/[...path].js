@@ -18,8 +18,10 @@ import {
   formatJakartaTimeHHMM,
   getClientIp,
   hashPasswordAsync,
+  isTeacherAssignedToPair,
   normalizeRole,
   requireAuth,
+  requireCapability,
   requireRole,
   securityHeadersMiddleware,
   setAuthNoStoreHeaders,
@@ -29,6 +31,10 @@ import {
   validateGeofenceCoords,
   verifyPasswordAsync,
 } from './authUtils.js';
+import {
+  buildSafeAuthUserPrisma,
+  findUserSafelyPrisma,
+} from './modules/roleSyncHelpers.js';
 import {
   buildMonthDateBounds,
   buildPaginationMeta,
@@ -164,6 +170,7 @@ if (!prisma) {
     getActiveTahunAjar,
     logAudit: prismaModules.logAudit,
     invalidateUserSession: prismaModules.tokenVersionGuard.invalidateUserSession,
+    clearAllSessionCache: prismaModules.tokenVersionGuard.clearAllSessionCache,
     dispatchAttendanceNotifications: prismaModules.dispatchAttendanceNotifications,
   }));
   app.use('/api', prismaModules.auditRouter);
@@ -335,12 +342,11 @@ app.post('/api/auth/login', validateBody(loginSchema), async (req, res) => {
     const { username, password, rememberMe = true } = req.validatedBody;
 
     const cleanUsername = String(username).trim();
-    let user = await prisma.user.findUnique({ where: { username: cleanUsername } });
-    if (!user) {
-      user = await prisma.user.findFirst({
-        where: { username: { equals: cleanUsername, mode: 'insensitive' } },
-      }).catch(() => null);
-    }
+    const user = await findUserSafelyPrisma(
+      prisma,
+      { username: cleanUsername },
+      { insensitiveUsername: cleanUsername }
+    );
     if (!user) {
       return res.status(401).json({ success: false, error: 'Username atau password salah' });
     }
@@ -365,32 +371,7 @@ app.post('/api/auth/login', validateBody(loginSchema), async (req, res) => {
       }).catch(() => {});
     }
 
-    const homeroomClasses = user.teacherId
-      ? await prisma.kelas.findMany({
-          where: { teacherId: user.teacherId },
-          select: { id: true, name: true },
-          orderBy: { name: 'asc' },
-        }).catch(() => [])
-      : [];
-
-    const normalizedRole = normalizeRole(user.role);
-    const isPiket = normalizedRole === 'guru' ? Boolean(user.isPiket) : false;
-    const baseUser = {
-      id: user.id,
-      username: user.username,
-      name: user.name,
-      role: normalizedRole,
-      isPiket,
-      isActive: user.isActive !== false,
-      tokenVersion: Number(user.tokenVersion) || 1,
-      teacherId: user.teacherId || null,
-      studentId: user.studentId || null,
-      homeroomClasses,
-    };
-    const safeUser = {
-      ...baseUser,
-      capabilities: buildUserCapabilities(baseUser, homeroomClasses),
-    };
+    const safeUser = await buildSafeAuthUserPrisma(prisma, user);
     const persistSession = rememberMe !== false;
     const token = signToken(safeUser, { rememberMe: persistSession });
     setSessionCookie(req, res, token, { rememberMe: persistSession });
@@ -780,18 +761,26 @@ app.post('/api/guru/absen', requireRole('admin', 'guru', 'staff', 'kepsek'), asy
           });
         }
         try {
-          return await prisma.absensiGuru.upsert({
-            where: { guruId_tanggal: { guruId: guru.id, tanggal: today } },
-            update: updateData,
-            create: createData,
-            select: ABSENSI_GURU_CORE_SELECT,
-          });
-        } catch (upsertInnerErr) {
-          if (isMissingColumnError(upsertInnerErr)) throw upsertInnerErr;
-          return prisma.absensiGuru.create({
+          return await prisma.absensiGuru.create({
             data: createData,
             select: ABSENSI_GURU_CORE_SELECT,
           });
+        } catch (createErr) {
+          // Handle rare concurrent double-tap race condition (P2002 unique violation) without relying on compound unique input name
+          if (createErr?.code === 'P2002') {
+            const raced = await prisma.absensiGuru.findFirst({
+              where: { guruId: guru.id, tanggal: today },
+              select: ABSENSI_GURU_CORE_SELECT,
+            });
+            if (raced?.id) {
+              return prisma.absensiGuru.update({
+                where: { id: raced.id },
+                data: updateData,
+                select: ABSENSI_GURU_CORE_SELECT,
+              });
+            }
+          }
+          throw createErr;
         }
       };
 
@@ -2135,8 +2124,8 @@ app.put('/api/tahun-ajar/:id/activate', requireRole('admin'), async (req, res) =
 
 const VALID_MAPEL_STATUSES = new Set(['hadir', 'izin', 'sakit', 'alpha']);
 
-// POST — Guru menyimpan absensi murid per jam pelajaran
-app.post('/api/absensi-mapel', requireRole('admin', 'guru'), async (req, res) => {
+// POST — Guru Mapel menyimpan absensi murid per jam pelajaran (divalidasi berdasarkan penugasan Mapel+Kelas)
+app.post('/api/absensi-mapel', requireCapability('canTeachSubjects'), async (req, res) => {
   try {
     const { records } = req.body;
     if (!Array.isArray(records) || records.length === 0) {
@@ -2145,15 +2134,16 @@ app.post('/api/absensi-mapel', requireRole('admin', 'guru'), async (req, res) =>
 
     const requestedStudentIds = [...new Set(records.map(r => r?.studentId).filter(Boolean))];
     const requestedMapelIds = [...new Set(records.map(r => r?.mapelId || r?.subjectId).filter(Boolean))];
+    const requestedSubjectNames = [...new Set(records.map(r => (!r?.mapelId && !r?.subjectId && r?.subject) ? String(r.subject).trim() : null).filter(Boolean))];
     const requestedGuruIds = [...new Set(
       records.map(r => (
-        req.authUser.role === 'guru' && req.authUser.teacherId
+        req.authUser.role !== 'admin' && req.authUser.teacherId
           ? req.authUser.teacherId
           : (r?.guruId || r?.teacherId)
       )).filter(Boolean)
     )];
 
-    const [activeTa, validStudents, validMapels, validGurus, allClasses] = await Promise.all([
+    const [activeTa, validStudents, validMapelsById, validMapelsByName, validGurus, allClasses] = await Promise.all([
       getActiveTahunAjar(),
       requestedStudentIds.length > 0
         ? prisma.siswa.findMany({
@@ -2169,7 +2159,10 @@ app.post('/api/absensi-mapel', requireRole('admin', 'guru'), async (req, res) =>
           })
         : [],
       requestedMapelIds.length > 0
-        ? prisma.mataPelajaran.findMany({ where: { id: { in: requestedMapelIds } }, select: { id: true } })
+        ? prisma.mataPelajaran.findMany({ where: { id: { in: requestedMapelIds } }, select: { id: true, nama: true } })
+        : [],
+      requestedSubjectNames.length > 0
+        ? prisma.mataPelajaran.findMany({ where: { nama: { in: requestedSubjectNames } }, select: { id: true, nama: true } })
         : [],
       requestedGuruIds.length > 0
         ? prisma.guru.findMany({ where: { id: { in: requestedGuruIds } }, select: { id: true } })
@@ -2178,7 +2171,8 @@ app.post('/api/absensi-mapel', requireRole('admin', 'guru'), async (req, res) =>
     ]);
 
     const studentMap = new Map(validStudents.map(s => [s.id, s]));
-    const validMapelSet = new Set(validMapels.map(m => m.id));
+    const mapelById = new Map([...validMapelsById, ...validMapelsByName].map(m => [m.id, m]));
+    const mapelByName = new Map([...validMapelsById, ...validMapelsByName].map(m => [m.nama.toLowerCase(), m]));
     const validGuruSet = new Set(validGurus.map(g => g.id));
     const classByName = new Map(allClasses.map(c => [c.name, c]));
     const classById = new Map(allClasses.map(c => [c.id, c]));
@@ -2187,14 +2181,19 @@ app.post('/api/absensi-mapel', requireRole('admin', 'guru'), async (req, res) =>
     const operations = [];
 
     for (const record of records) {
-      const targetMapelId = record.mapelId || record.subjectId;
+      const resolvedMapel =
+        (record.mapelId && mapelById.get(record.mapelId)) ||
+        (record.subjectId && mapelById.get(record.subjectId)) ||
+        (record.subject && mapelByName.get(String(record.subject).trim().toLowerCase())) ||
+        null;
+      const targetMapelId = resolvedMapel?.id || null;
       if (!record.studentId || !record.date || !targetMapelId) continue;
       if (!VALID_MAPEL_STATUSES.has(record.status)) continue;
-      if (!studentMap.has(record.studentId) || !validMapelSet.has(targetMapelId)) continue;
+      if (!studentMap.has(record.studentId)) continue;
 
       const recordDate = new Date(`${String(record.date).split('T')[0]}T00:00:00.000Z`);
       const resolvedGuruId =
-        req.authUser.role === 'guru' && req.authUser.teacherId
+        req.authUser.role !== 'admin' && req.authUser.teacherId
           ? req.authUser.teacherId
           : (record.guruId || record.teacherId);
       if (!resolvedGuruId || !validGuruSet.has(resolvedGuruId)) continue;
@@ -2208,6 +2207,21 @@ app.post('/api/absensi-mapel', requireRole('admin', 'guru'), async (req, res) =>
         null;
       const finalKelasId = matchedClass?.id || null;
       const finalKelasName = matchedClass?.name || requestedClassName;
+
+      // Strict server-side Teaching Assignment check for Guru Mapel
+      if (
+        !isTeacherAssignedToPair(req.authUser, {
+          subjectId: targetMapelId,
+          subjectName: resolvedMapel?.nama || record.subject,
+          kelasId: finalKelasId,
+          className: finalKelasName,
+        })
+      ) {
+        return res.status(403).json({
+          success: false,
+          error: `Anda tidak ditugaskan mengampu ${resolvedMapel?.nama || record.subject || 'mapel ini'} di kelas ${finalKelasName}. Hubungi Admin jika penugasan mengajar belum diperbarui.`,
+        });
+      }
 
       operations.push(
         prisma.absensiMapel.upsert({

@@ -5,9 +5,13 @@ import {
   clearSessionCookie,
   computeAttendanceRiskTier,
   hashPasswordAsync,
+  isTeacherAssignedToPair,
   isValidRole,
+  normalizeFunctionalRoles,
   normalizeRole,
+  normalizeTeachingAssignments,
   requireAuth,
+  requireCapability,
   requirePiketAccess,
   requireRole,
   requireStudentReadAccess,
@@ -18,6 +22,16 @@ import {
   validateNewPassword,
   verifyPasswordAsync,
 } from './authUtils.js';
+import {
+  buildSafeAuthUserPrisma,
+  ensureMultiRoleSchemaPrisma,
+  findUserSafelyPrisma,
+  isMissingSchemaError,
+  loadTeacherAssignmentsPrisma,
+  syncTeacherAssignmentsPrisma,
+  syncTeacherHomeroomPrisma,
+  USER_SAFE_LEGACY_SELECT,
+} from './modules/roleSyncHelpers.js';
 import {
   buildMonthDateBounds,
   buildPaginationMeta,
@@ -38,7 +52,7 @@ const VALID_ATTENDANCE_STATUSES = new Set(['hadir', 'izin', 'sakit', 'alpha', nu
 
 export function createExtraPrismaRoutes(
   prisma,
-  { getActiveTahunAjar, logAudit = async () => {}, invalidateUserSession = () => {}, dispatchAttendanceNotifications = async () => [] } = {}
+  { getActiveTahunAjar, logAudit = async () => {}, invalidateUserSession = () => {}, clearAllSessionCache = () => {}, dispatchAttendanceNotifications = async () => [] } = {}
 ) {
   const router = express.Router();
   const resolveActiveTahunAjar = getActiveTahunAjar
@@ -53,36 +67,12 @@ export function createExtraPrismaRoutes(
       return res.status(200).json({ success: false, authenticated: false, user: null });
     }
     try {
-      const user = await prisma.user.findUnique({ where: { id: req.authUser.id } });
+      const user = await findUserSafelyPrisma(prisma, { id: req.authUser.id });
       if (!user || user.isActive === false) {
         clearSessionCookie(req, res);
         return res.status(200).json({ success: false, authenticated: false, user: null });
       }
-      const homeroomClasses = user.teacherId
-        ? await prisma.kelas.findMany({
-            where: { teacherId: user.teacherId },
-            select: { id: true, name: true },
-            orderBy: { name: 'asc' },
-          }).catch(() => [])
-        : [];
-      const normalizedRole = normalizeRole(user.role);
-      const isPiket = normalizedRole === 'guru' ? Boolean(user.isPiket) : false;
-      const baseUser = {
-        id: user.id,
-        username: user.username,
-        name: user.name,
-        role: normalizedRole,
-        isPiket,
-        isActive: user.isActive !== false,
-        tokenVersion: Number(user.tokenVersion) || 1,
-        teacherId: user.teacherId || null,
-        studentId: user.studentId || null,
-        homeroomClasses,
-      };
-      const safeUser = {
-        ...baseUser,
-        capabilities: buildUserCapabilities(baseUser, homeroomClasses),
-      };
+      const safeUser = await buildSafeAuthUserPrisma(prisma, user);
       const token = signToken(safeUser, { rememberMe: true });
       setSessionCookie(req, res, token, { rememberMe: true });
       res.json({
@@ -145,30 +135,74 @@ export function createExtraPrismaRoutes(
 
   router.get('/users', requireRole('admin'), async (req, res) => {
     try {
-      const users = await prisma.user.findMany({
-        include: {
-          guru: { include: { kelasWali: { select: { id: true, name: true } } } },
-          siswa: true,
-        },
-        orderBy: [{ role: 'asc' }, { name: 'asc' }],
-      });
+      let users;
+      try {
+        users = await prisma.user.findMany({
+          include: {
+            guru: { include: { kelasWali: { select: { id: true, name: true } } } },
+            siswa: true,
+          },
+          orderBy: [{ role: 'asc' }, { name: 'asc' }],
+        });
+      } catch (err) {
+        if (!isMissingSchemaError(err)) throw err;
+        users = await prisma.user.findMany({
+          select: {
+            ...USER_SAFE_LEGACY_SELECT,
+            guru: { include: { kelasWali: { select: { id: true, name: true } } } },
+            siswa: true,
+          },
+          orderBy: [{ role: 'asc' }, { name: 'asc' }],
+        });
+      }
+
+      const teacherIds = [...new Set(users.map(u => u.teacherId).filter(Boolean))];
+      const assignmentsByTeacher = new Map();
+      await Promise.all(
+        teacherIds.map(async (tid) => {
+          assignmentsByTeacher.set(tid, await loadTeacherAssignmentsPrisma(prisma, tid));
+        })
+      );
+
       res.json(users.map(u => {
         const homeroomClasses = u.guru?.kelasWali || [];
-        const isPiket = u.role === 'guru' ? Boolean(u.isPiket) : false;
-        return {
+        const teachingAssignments = u.teacherId ? (assignmentsByTeacher.get(u.teacherId) || []) : [];
+        const safe = {
           id: u.id,
           username: u.username,
           name: u.name,
-          role: u.role,
-          isPiket,
+          role: normalizeRole(u.role),
+          roles: u.roles,
+          isPiket: Boolean(u.isPiket),
           isActive: u.isActive !== false,
           tokenVersion: Number(u.tokenVersion) || 1,
           teacherId: u.teacherId || null,
-          teacherName: u.guru?.name || null,
-          homeroomClasses,
           studentId: u.studentId || null,
+          homeroomClasses,
+          teachingAssignments,
+        };
+        const capabilities = buildUserCapabilities(safe, homeroomClasses, teachingAssignments);
+        const resolvedRoles = normalizeFunctionalRoles(u.roles).length > 0
+          ? normalizeFunctionalRoles(u.roles)
+          : (safe.role === 'guru'
+              ? [
+                  ...(capabilities.canSuperviseClasses ? ['kepsek'] : []),
+                  ...(capabilities.canInputPiket ? ['guru_piket'] : []),
+                  ...(homeroomClasses.length > 0 ? ['wali_kelas'] : []),
+                  ...(capabilities.canTeachSubjects ? ['guru_mapel'] : []),
+                ]
+              : safe.role === 'kepsek'
+                ? ['kepsek']
+                : safe.role === 'staff'
+                  ? ['guru_piket']
+                  : []);
+        return {
+          ...safe,
+          roles: resolvedRoles,
+          isPiket: resolvedRoles.includes('guru_piket'),
+          teacherName: u.guru?.name || null,
           studentName: u.siswa?.name || null,
-          capabilities: buildUserCapabilities({ ...u, isPiket }, homeroomClasses),
+          capabilities,
           createdAt: u.createdAt,
         };
       }));
@@ -179,16 +213,47 @@ export function createExtraPrismaRoutes(
 
   router.post('/users', requireRole('admin'), validateBody(userCreateSchema), async (req, res) => {
     try {
-      const { username, password, name, role, isPiket, isActive, teacherId, studentId } = req.validatedBody;
+      const {
+        username,
+        password,
+        name,
+        role,
+        roles,
+        isPiket,
+        isActive,
+        teacherId,
+        studentId,
+        homeroomClassIds,
+        teachingAssignments,
+      } = req.validatedBody;
       const cleanUsername = String(username).trim();
       const cleanName = String(name).trim();
-      const existing = await prisma.user.findUnique({ where: { username: cleanUsername } });
+      const existing = await findUserSafelyPrisma(prisma, { username: cleanUsername });
       if (existing) {
         return res.status(400).json({ success: false, error: `Username "${cleanUsername}" sudah digunakan.` });
       }
 
-      const cleanTeacherId = role === 'guru' && teacherId ? String(teacherId).trim() : null;
+      const supportsTeacherLink = role === 'guru' || role === 'kepsek' || role === 'staff';
+      const cleanTeacherId = supportsTeacherLink && teacherId ? String(teacherId).trim() : null;
       const cleanStudentId = role === 'wali_murid' && studentId ? String(studentId).trim() : null;
+
+      let cleanRoles = [];
+      if (role === 'guru' || role === 'kepsek' || role === 'staff') {
+        cleanRoles = Array.isArray(roles)
+          ? normalizeFunctionalRoles(roles)
+          : (role === 'kepsek'
+              ? ['kepsek']
+              : role === 'staff'
+                ? ['guru_piket']
+                : ['guru_mapel', ...(isPiket ? ['guru_piket'] : [])]);
+      }
+
+      if (cleanRoles.includes('wali_kelas') && !cleanTeacherId) {
+        return res.status(400).json({ success: false, error: 'Role Wali Kelas wajib dihubungkan dengan Data Guru.' });
+      }
+      if (cleanRoles.includes('guru_mapel') && Array.isArray(teachingAssignments) && teachingAssignments.length > 0 && !cleanTeacherId) {
+        return res.status(400).json({ success: false, error: 'Penugasan Mapel & Kelas wajib dihubungkan dengan Data Guru.' });
+      }
       if (cleanTeacherId) {
         const guruExists = await prisma.guru.findUnique({ where: { id: cleanTeacherId }, select: { id: true } });
         if (!guruExists) return res.status(400).json({ success: false, error: 'Data guru yang dipilih tidak ditemukan.' });
@@ -199,39 +264,78 @@ export function createExtraPrismaRoutes(
       }
 
       const hashedPassword = await hashPasswordAsync(password);
-      const created = await prisma.user.create({
-        data: {
-          username: cleanUsername,
-          password: hashedPassword,
-          name: cleanName,
-          role,
-          isPiket: role === 'guru' ? Boolean(isPiket) : false,
-          isActive: isActive !== false,
-          tokenVersion: 1,
-          teacherId: cleanTeacherId,
-          studentId: cleanStudentId,
-        },
-      });
+      const nextIsPiket = cleanRoles.includes('guru_piket') || (role === 'guru' && Boolean(isPiket));
 
+      let created;
+      try {
+        created = await prisma.user.create({
+          data: {
+            username: cleanUsername,
+            password: hashedPassword,
+            name: cleanName,
+            role,
+            roles: cleanRoles,
+            isPiket: nextIsPiket,
+            isActive: isActive !== false,
+            tokenVersion: 1,
+            teacherId: cleanTeacherId,
+            studentId: cleanStudentId,
+          },
+        });
+      } catch (err) {
+        if (isMissingSchemaError(err)) {
+          await ensureMultiRoleSchemaPrisma(prisma);
+          created = await prisma.user.create({
+            data: {
+              username: cleanUsername,
+              password: hashedPassword,
+              name: cleanName,
+              role,
+              roles: cleanRoles,
+              isPiket: nextIsPiket,
+              isActive: isActive !== false,
+              tokenVersion: 1,
+              teacherId: cleanTeacherId,
+              studentId: cleanStudentId,
+            },
+          });
+        } else {
+          throw err;
+        }
+      }
+
+      if (cleanTeacherId) {
+        if (cleanRoles.includes('wali_kelas') && Array.isArray(homeroomClassIds)) {
+          await syncTeacherHomeroomPrisma(prisma, {
+            teacherId: cleanTeacherId,
+            wantsWaliRole: true,
+            homeroomClassIds,
+          });
+          clearAllSessionCache();
+        }
+        if (Array.isArray(teachingAssignments)) {
+          await syncTeacherAssignmentsPrisma(prisma, {
+            teacherId: cleanTeacherId,
+            teachingAssignments,
+          });
+        }
+      }
+
+      const safeUser = await buildSafeAuthUserPrisma(prisma, created);
       await logAudit(req, {
         action: 'USER_CREATE',
         target: `${created.name} (@${created.username})`,
-        detail: { role: created.role, isPiket: created.isPiket },
+        detail: {
+          role: created.role,
+          roles: safeUser.roles,
+          homeroomClasses: safeUser.homeroomClasses.map(c => c.name),
+          teachingAssignmentsCount: safeUser.teachingAssignments.length,
+        },
       });
 
       res.json({
         success: true,
-        data: {
-          id: created.id,
-          username: created.username,
-          name: created.name,
-          role: created.role,
-          isPiket: Boolean(created.isPiket),
-          isActive: created.isActive !== false,
-          tokenVersion: Number(created.tokenVersion) || 1,
-          teacherId: created.teacherId,
-          studentId: created.studentId,
-        },
+        data: safeUser,
         message: 'Akun pengguna berhasil dibuat.',
       });
     } catch (err) {
@@ -242,78 +346,150 @@ export function createExtraPrismaRoutes(
   router.put('/users/:id', requireRole('admin'), validateBody(userUpdateSchema), async (req, res) => {
     try {
       const { id } = req.params;
-      const { name, role, isPiket, isActive, password, teacherId, studentId } = req.validatedBody;
-      const existing = await prisma.user.findUnique({ where: { id } });
+      const {
+        name,
+        role,
+        roles,
+        isPiket,
+        isActive,
+        password,
+        teacherId,
+        studentId,
+        homeroomClassIds,
+        teachingAssignments,
+      } = req.validatedBody;
+      const existing = await findUserSafelyPrisma(prisma, { id });
       if (!existing) return res.status(404).json({ success: false, error: 'Akun tidak ditemukan.' });
       if (id === req.authUser.id && isActive === false) {
         return res.status(400).json({ success: false, error: 'Anda tidak dapat menonaktifkan akun Anda sendiri.' });
       }
 
-      const nextRole = role !== undefined ? role : existing.role;
+      const nextRole = role !== undefined ? role : normalizeRole(existing.role);
       const nextActive = isActive !== undefined ? Boolean(isActive) : existing.isActive !== false;
+      const supportsTeacherLink = nextRole === 'guru' || nextRole === 'kepsek' || nextRole === 'staff';
+      const nextTeacherId = supportsTeacherLink
+        ? (teacherId !== undefined ? (teacherId ? String(teacherId).trim() : null) : existing.teacherId)
+        : null;
+      const nextStudentId = nextRole === 'wali_murid'
+        ? (studentId !== undefined ? (studentId ? String(studentId).trim() : null) : existing.studentId)
+        : null;
+
+      let nextRoles = normalizeFunctionalRoles(existing.roles);
+      if (roles !== undefined) {
+        nextRoles = supportsTeacherLink ? normalizeFunctionalRoles(roles) : [];
+      } else if (role !== undefined && !supportsTeacherLink) {
+        nextRoles = [];
+      } else if (isPiket !== undefined && nextRole === 'guru') {
+        const set = new Set(nextRoles);
+        if (isPiket) set.add('guru_piket');
+        else set.delete('guru_piket');
+        nextRoles = [...set];
+      }
+
+      if (nextRoles.includes('wali_kelas') && !nextTeacherId) {
+        return res.status(400).json({ success: false, error: 'Role Wali Kelas wajib dihubungkan dengan Data Guru.' });
+      }
+      if (nextRoles.includes('guru_mapel') && Array.isArray(teachingAssignments) && teachingAssignments.length > 0 && !nextTeacherId) {
+        return res.status(400).json({ success: false, error: 'Penugasan Mapel & Kelas wajib dihubungkan dengan Data Guru.' });
+      }
+      if (nextTeacherId) {
+        const guruExists = await prisma.guru.findUnique({ where: { id: nextTeacherId }, select: { id: true } });
+        if (!guruExists) return res.status(400).json({ success: false, error: 'Data guru yang dipilih tidak ditemukan.' });
+      }
+      if (nextStudentId) {
+        const siswaExists = await prisma.siswa.findUnique({ where: { id: nextStudentId }, select: { id: true } });
+        if (!siswaExists) return res.status(400).json({ success: false, error: 'Data siswa yang dipilih tidak ditemukan.' });
+      }
+
       const updateData = {};
       if (name && String(name).trim()) updateData.name = String(name).trim();
       if (role !== undefined) updateData.role = nextRole;
+      if (roles !== undefined || role !== undefined || isPiket !== undefined) {
+        updateData.roles = nextRoles;
+        updateData.isPiket = nextRoles.includes('guru_piket');
+      }
       if (isActive !== undefined) updateData.isActive = nextActive;
       let passwordReset = false;
       if (password && String(password).trim()) {
         updateData.password = await hashPasswordAsync(password);
         passwordReset = true;
       }
-      const shouldRevoke = passwordReset || nextRole !== existing.role || nextActive === false;
+      const shouldRevoke = passwordReset || nextRole !== normalizeRole(existing.role) || nextActive === false;
       if (shouldRevoke) {
         updateData.tokenVersion = (Number(existing.tokenVersion) || 1) + 1;
       }
-      if (isPiket !== undefined || role !== undefined) {
-        updateData.isPiket = nextRole === 'guru' ? Boolean(isPiket !== undefined ? isPiket : existing.isPiket) : false;
-      }
       if (teacherId !== undefined || role !== undefined) {
-        const nextTeacherId = nextRole === 'guru'
-          ? (teacherId !== undefined ? (teacherId ? String(teacherId).trim() : null) : existing.teacherId)
-          : null;
-        if (nextTeacherId) {
-          const guruExists = await prisma.guru.findUnique({ where: { id: nextTeacherId }, select: { id: true } });
-          if (!guruExists) return res.status(400).json({ success: false, error: 'Data guru yang dipilih tidak ditemukan.' });
-        }
         updateData.teacherId = nextTeacherId;
       }
       if (studentId !== undefined || role !== undefined) {
-        const nextStudentId = nextRole === 'wali_murid'
-          ? (studentId !== undefined ? (studentId ? String(studentId).trim() : null) : existing.studentId)
-          : null;
-        if (nextStudentId) {
-          const siswaExists = await prisma.siswa.findUnique({ where: { id: nextStudentId }, select: { id: true } });
-          if (!siswaExists) return res.status(400).json({ success: false, error: 'Data siswa yang dipilih tidak ditemukan.' });
-        }
         updateData.studentId = nextStudentId;
       }
 
-      const updated = await prisma.user.update({ where: { id }, data: updateData });
-      if (shouldRevoke) {
-        invalidateUserSession(id);
+      let updated;
+      try {
+        updated = await prisma.user.update({ where: { id }, data: updateData });
+      } catch (err) {
+        if (isMissingSchemaError(err)) {
+          await ensureMultiRoleSchemaPrisma(prisma);
+          updated = await prisma.user.update({ where: { id }, data: updateData });
+        } else {
+          throw err;
+        }
       }
+
+      // Sync homeroom classes (Admin-only single source of truth on Kelas.teacherId)
+      if (roles !== undefined || homeroomClassIds !== undefined) {
+        const targetTeacherForHomeroom = nextTeacherId || existing.teacherId;
+        if (targetTeacherForHomeroom) {
+          const wantsWali = nextRoles.includes('wali_kelas') && Boolean(nextTeacherId);
+          await syncTeacherHomeroomPrisma(prisma, {
+            teacherId: targetTeacherForHomeroom,
+            wantsWaliRole: wantsWali,
+            homeroomClassIds: wantsWali ? homeroomClassIds : [],
+          });
+          clearAllSessionCache();
+        }
+      }
+
+      // Sync teaching assignments (Mapel + Kelas pairs)
+      if (nextTeacherId && Array.isArray(teachingAssignments)) {
+        await syncTeacherAssignmentsPrisma(prisma, {
+          teacherId: nextTeacherId,
+          teachingAssignments,
+        });
+      }
+
+      invalidateUserSession(id);
+      if (shouldRevoke) {
+        realtimeHub.revokeUser(id);
+      } else {
+        realtimeHub.publish({
+          type: 'user:roles_updated',
+          userId: id,
+          roles: nextRoles,
+        });
+      }
+
+      const safeUser = await buildSafeAuthUserPrisma(prisma, updated);
       await logAudit(req, {
         action: passwordReset ? 'USER_PASSWORD_RESET' : nextActive === false ? 'USER_DEACTIVATE' : 'USER_UPDATE',
         target: `${updated.name} (@${updated.username})`,
-        detail: { passwordReset, isActive: nextActive, sessionsRevoked: shouldRevoke },
+        detail: {
+          passwordReset,
+          isActive: nextActive,
+          roles: safeUser.roles,
+          homeroomClasses: safeUser.homeroomClasses.map(c => c.name),
+          teachingAssignmentsCount: safeUser.teachingAssignments.length,
+          sessionsRevoked: shouldRevoke,
+        },
       });
 
       res.json({
         success: true,
-        data: {
-          id: updated.id,
-          username: updated.username,
-          name: updated.name,
-          role: updated.role,
-          isPiket: Boolean(updated.isPiket),
-          isActive: updated.isActive !== false,
-          tokenVersion: Number(updated.tokenVersion) || 1,
-          teacherId: updated.teacherId,
-          studentId: updated.studentId,
-        },
+        data: safeUser,
         message: shouldRevoke
           ? 'Akun diperbarui & sesi perangkat lama otomatis diputus.'
-          : 'Akun pengguna berhasil diperbarui.',
+          : 'Akun, peran, dan penugasan berhasil diperbarui.',
       });
     } catch (err) {
       res.status(500).json({ success: false, error: err.message });
@@ -1329,13 +1505,14 @@ export function createExtraPrismaRoutes(
     }
   });
 
-  // Monitoring Wali Kelas: strictly scoped to classes where Kelas.teacherId === req.authUser.teacherId for role 'guru'
-  router.get('/monitoring/homeroom', requireRole('guru', 'admin', 'kepsek', 'staff'), async (req, res) => {
+  // Monitoring Wali Kelas: strictly scoped to Kelas.teacherId for non-admin/non-kepsek/non-staff
+  router.get('/monitoring/homeroom', requireCapability('canMonitorHomeroom'), async (req, res) => {
     try {
       const { month, kelas: kelasQuery } = req.query;
       const whereKelas = {};
-      if (req.authUser.role === 'guru') {
-        if (!req.authUser.teacherId) {
+      const canViewAllClasses = req.authUser.role === 'admin' || req.authUser.role === 'staff' || req.authUser.capabilities?.canSuperviseClasses;
+      if (!canViewAllClasses) {
+        if (!req.authUser.teacherId || !(req.authUser.roles || []).includes('wali_kelas')) {
           return res.json({ success: true, month: month || 'all', classes: [], students: [], summary: { total: 0, hijau: 0, kuning: 0, merah: 0 } });
         }
         whereKelas.teacherId = req.authUser.teacherId;
@@ -1456,9 +1633,9 @@ export function createExtraPrismaRoutes(
   });
 
   // ==========================================
-  // 6. MONITORING KELAS (CCTV REAL-TIME API)
+  // 6. MONITORING KELAS (PENGAWAS KELAS LIVE - KEPSEK & ADMIN)
   // ==========================================
-  router.get('/monitoring/kelas', requireRole('admin', 'guru', 'staff', 'kepsek'), async (req, res) => {
+  router.get('/monitoring/kelas', requireCapability('canSuperviseClasses'), async (req, res) => {
     try {
       const days = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'];
       const now = new Date();
@@ -1469,7 +1646,7 @@ export function createExtraPrismaRoutes(
       const targetDate = new Date(`${dateStr}T00:00:00.000Z`);
 
       const [kelasList, jadwalList, absenGuruList, absenMapelList] = await Promise.all([
-        prisma.kelas.findMany({ orderBy: { name: 'asc' }, select: { id: true, name: true, major: true } }),
+        prisma.kelas.findMany({ orderBy: { name: 'asc' }, select: { id: true, name: true, major: true, totalStudents: true } }),
         prisma.jadwal.findMany({
           where: { day, jamKe },
           include: { subject: { select: { nama: true } }, teacher: { select: { name: true } } },
@@ -1480,7 +1657,7 @@ export function createExtraPrismaRoutes(
         }),
         prisma.absensiMapel.findMany({
           where: { date: targetDate, jamKe },
-          select: { kelasName: true, mapelId: true },
+          select: { kelasName: true, mapelId: true, status: true, student: { select: { name: true } } },
         }),
       ]);
 
@@ -1493,9 +1670,12 @@ export function createExtraPrismaRoutes(
             kelasId: k.id,
             kelasName: k.name,
             major: k.major,
+            totalStudents: k.totalStudents || 0,
             status: 'tidak_ada_jadwal',
             schedule: null,
             absenCount: 0,
+            attendanceSummary: { hadir: 0, izin: 0, sakit: 0, alpha: 0 },
+            absentStudents: [],
           };
         }
         const mapelEntries = absenMapelList.filter(a => a.kelasName === k.name && a.mapelId === sched.subjectId);
@@ -1503,12 +1683,25 @@ export function createExtraPrismaRoutes(
         if (mapelEntries.length > 0) status = 'selesai';
         else if (guruPresentSet.has(sched.teacherId)) status = 'guru_hadir';
 
+        const attendanceSummary = {
+          hadir: mapelEntries.filter(e => e.status === 'hadir').length,
+          izin: mapelEntries.filter(e => e.status === 'izin').length,
+          sakit: mapelEntries.filter(e => e.status === 'sakit').length,
+          alpha: mapelEntries.filter(e => e.status === 'alpha').length,
+        };
+        const absentStudents = mapelEntries
+          .filter(e => e.status !== 'hadir')
+          .map(e => ({ name: e.student?.name || '-', status: e.status }));
+
         return {
           kelasId: k.id,
           kelasName: k.name,
           major: k.major,
+          totalStudents: k.totalStudents || 0,
           status,
           absenCount: mapelEntries.length,
+          attendanceSummary,
+          absentStudents,
           schedule: {
             id: sched.id,
             subjectId: sched.subjectId,
@@ -1577,18 +1770,50 @@ export function createExtraPrismaRoutes(
     }
   });
 
-  router.post('/nilai', requireRole('admin', 'guru'), async (req, res) => {
+  router.post('/nilai', requireCapability('canInputGrades'), async (req, res) => {
     try {
       const { studentId, mapelId, subject, type, score, maxScore } = req.body || {};
       const numScore = Number(score);
-      let resolvedMapelId = mapelId;
-      if (!resolvedMapelId && subject) {
-        const foundMapel = await prisma.mataPelajaran.findFirst({ where: { nama: String(subject).trim() } });
-        resolvedMapelId = foundMapel?.id;
+      let resolvedMapel = null;
+      if (mapelId) {
+        resolvedMapel = await prisma.mataPelajaran.findUnique({ where: { id: String(mapelId).trim() } });
       }
+      if (!resolvedMapel && subject) {
+        resolvedMapel = await prisma.mataPelajaran.findFirst({ where: { nama: String(subject).trim() } });
+      }
+      const resolvedMapelId = resolvedMapel?.id;
       if (!studentId || !resolvedMapelId || !type || Number.isNaN(numScore) || numScore < 0 || numScore > 100) {
         return res.status(400).json({ success: false, error: 'Siswa, mapel, jenis, dan nilai (0–100) wajib diisi dengan benar.' });
       }
+
+      const studentWithClass = await prisma.siswa.findUnique({
+        where: { id: studentId },
+        include: {
+          riwayatKelas: {
+            where: { tahunAjar: { isActive: true } },
+            include: { kelas: { select: { id: true, name: true } } },
+            take: 1,
+          },
+        },
+      });
+      if (!studentWithClass) {
+        return res.status(404).json({ success: false, error: 'Data siswa tidak ditemukan.' });
+      }
+      const studentClass = studentWithClass.riwayatKelas?.[0]?.kelas || null;
+      if (
+        !isTeacherAssignedToPair(req.authUser, {
+          subjectId: resolvedMapelId,
+          subjectName: resolvedMapel?.nama || subject,
+          kelasId: studentClass?.id || null,
+          className: studentClass?.name || null,
+        })
+      ) {
+        return res.status(403).json({
+          success: false,
+          error: `Anda tidak memiliki penugasan nilai untuk ${resolvedMapel?.nama || subject} di kelas ${studentClass?.name || '-'}.`,
+        });
+      }
+
       const activeTa = await resolveActiveTahunAjar();
       if (!activeTa) return res.status(400).json({ success: false, error: 'Belum ada Tahun Ajar aktif.' });
 
@@ -1623,22 +1848,55 @@ export function createExtraPrismaRoutes(
     }
   });
 
-  router.put('/nilai/:id', requireRole('admin', 'guru'), async (req, res) => {
+  router.put('/nilai/:id', requireCapability('canInputGrades'), async (req, res) => {
     try {
       const { mapelId, subject, type, score, maxScore } = req.body || {};
       const numScore = Number(score);
       if (Number.isNaN(numScore) || numScore < 0 || numScore > 100) {
         return res.status(400).json({ success: false, error: 'Nilai harus berada di rentang 0–100.' });
       }
-      let resolvedMapelId = mapelId;
-      if (!resolvedMapelId && subject) {
-        const foundMapel = await prisma.mataPelajaran.findFirst({ where: { nama: String(subject).trim() } });
-        resolvedMapelId = foundMapel?.id;
+      const existing = await prisma.nilai.findUnique({
+        where: { id: req.params.id },
+        include: {
+          mapel: true,
+          siswa: {
+            include: {
+              riwayatKelas: {
+                where: { tahunAjar: { isActive: true } },
+                include: { kelas: { select: { id: true, name: true } } },
+                take: 1,
+              },
+            },
+          },
+        },
+      });
+      if (!existing) return res.status(404).json({ success: false, error: 'Data nilai tidak ditemukan.' });
+
+      let resolvedMapel = existing.mapel;
+      if (mapelId) {
+        resolvedMapel = await prisma.mataPelajaran.findUnique({ where: { id: String(mapelId).trim() } }) || resolvedMapel;
+      } else if (subject) {
+        resolvedMapel = await prisma.mataPelajaran.findFirst({ where: { nama: String(subject).trim() } }) || resolvedMapel;
       }
+      const studentClass = existing.siswa?.riwayatKelas?.[0]?.kelas || null;
+      if (
+        !isTeacherAssignedToPair(req.authUser, {
+          subjectId: resolvedMapel?.id || existing.mapelId,
+          subjectName: resolvedMapel?.nama || subject,
+          kelasId: studentClass?.id || null,
+          className: studentClass?.name || null,
+        })
+      ) {
+        return res.status(403).json({
+          success: false,
+          error: `Anda tidak memiliki izin mengubah nilai ${resolvedMapel?.nama || ''} di kelas ${studentClass?.name || '-'}.`,
+        });
+      }
+
       const updated = await prisma.nilai.update({
         where: { id: req.params.id },
         data: {
-          ...(resolvedMapelId ? { mapelId: resolvedMapelId } : {}),
+          ...(resolvedMapel?.id ? { mapelId: resolvedMapel.id } : {}),
           ...(type ? { jenis: String(type).trim() } : {}),
           score: Math.round(numScore),
           ...(maxScore ? { maxScore: Number(maxScore) } : {}),
@@ -1656,20 +1914,44 @@ export function createExtraPrismaRoutes(
     }
   });
 
-  router.delete('/nilai/:id', requireRole('admin', 'guru'), async (req, res) => {
+  router.delete('/nilai/:id', requireCapability('canInputGrades'), async (req, res) => {
     try {
       const existing = await prisma.nilai.findUnique({
         where: { id: req.params.id },
-        include: { siswa: true, mapel: true },
+        include: {
+          mapel: true,
+          siswa: {
+            include: {
+              riwayatKelas: {
+                where: { tahunAjar: { isActive: true } },
+                include: { kelas: { select: { id: true, name: true } } },
+                take: 1,
+              },
+            },
+          },
+        },
       });
-      await prisma.nilai.delete({ where: { id: req.params.id } });
-      if (existing) {
-        await logAudit(req, {
-          action: 'GRADE_DELETE',
-          target: `${existing.siswa?.name || existing.siswaId} (${existing.mapel?.nama || existing.mapelId} - ${existing.jenis})`,
-          detail: { previousScore: existing.score },
+      if (!existing) return res.status(404).json({ success: false, error: 'Data nilai tidak ditemukan.' });
+      const studentClass = existing.siswa?.riwayatKelas?.[0]?.kelas || null;
+      if (
+        !isTeacherAssignedToPair(req.authUser, {
+          subjectId: existing.mapelId,
+          subjectName: existing.mapel?.nama,
+          kelasId: studentClass?.id || null,
+          className: studentClass?.name || null,
+        })
+      ) {
+        return res.status(403).json({
+          success: false,
+          error: `Anda tidak memiliki izin menghapus nilai ${existing.mapel?.nama || ''} di kelas ${studentClass?.name || '-'}.`,
         });
       }
+      await prisma.nilai.delete({ where: { id: req.params.id } });
+      await logAudit(req, {
+        action: 'GRADE_DELETE',
+        target: `${existing.siswa?.name || existing.siswaId} (${existing.mapel?.nama || existing.mapelId} - ${existing.jenis})`,
+        detail: { previousScore: existing.score },
+      });
       res.json({ success: true, message: 'Data nilai berhasil dihapus.' });
     } catch (err) {
       res.status(500).json({ success: false, error: err.message });

@@ -59,6 +59,13 @@ export function useRealtimeSync() {
         for (const queryKey of NOTIF_QUERY_KEYS) {
           queryClient.invalidateQueries({ queryKey, refetchType: 'active' });
         }
+      } else if (eventType === 'user:roles_updated') {
+        queryClient.invalidateQueries({ queryKey: ['users'], refetchType: 'active' });
+        queryClient.invalidateQueries({ queryKey: ['classes-list'], refetchType: 'active' });
+        queryClient.invalidateQueries({ queryKey: ['homeroom-monitoring'], refetchType: 'active' });
+        if (typeof window !== 'undefined' && (!data.userId || data.userId === userId)) {
+          window.dispatchEvent(new CustomEvent('sia-user-roles-updated', { detail: data }));
+        }
       } else if (eventType === 'sync:resumed') {
         invalidateAttendanceQueries(queryClient);
         for (const queryKey of PRAYER_QUERY_KEYS) {

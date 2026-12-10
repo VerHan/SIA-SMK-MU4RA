@@ -5,6 +5,12 @@ const HHMM_REGEX = /^([01]\d|2[0-3]):[0-5]\d$/;
 const DATE_REGEX = /^\d{4}-\d{2}-\d{2}$/;
 
 const VALID_ROLE_ENUM = z.enum(['admin', 'guru', 'staff', 'kepsek', 'wali_murid']);
+const VALID_FUNCTIONAL_ROLE_ENUM = z.enum(['kepsek', 'guru_piket', 'wali_kelas', 'guru_mapel']);
+
+const teachingAssignmentInputSchema = z.object({
+  subjectId: z.string().trim().min(1, 'Mata pelajaran wajib dipilih.'),
+  kelasId: z.string().trim().min(1, 'Kelas wajib dipilih.'),
+});
 
 export const loginSchema = z.object({
   username: z.string().trim().min(1, 'Username wajib diisi.').max(80, 'Username terlalu panjang.'),
@@ -27,15 +33,19 @@ export const userCreateSchema = z.object({
   password: z.string().min(6, 'Password minimal 6 karakter.').max(128, 'Password maksimal 128 karakter.'),
   name: z.string().trim().min(2, 'Nama lengkap minimal 2 karakter.').max(120, 'Nama terlalu panjang.'),
   role: VALID_ROLE_ENUM,
+  roles: z.array(VALID_FUNCTIONAL_ROLE_ENUM).optional(),
   isPiket: z.boolean().optional(),
   isActive: z.boolean().optional(),
   teacherId: z.string().trim().nullable().optional(),
   studentId: z.string().trim().nullable().optional(),
+  homeroomClassIds: z.array(z.string().trim().min(1)).optional(),
+  teachingAssignments: z.array(teachingAssignmentInputSchema).optional(),
 });
 
 export const userUpdateSchema = z.object({
   name: z.string().trim().min(2, 'Nama lengkap minimal 2 karakter.').max(120).optional(),
   role: VALID_ROLE_ENUM.optional(),
+  roles: z.array(VALID_FUNCTIONAL_ROLE_ENUM).optional(),
   password: z
     .string()
     .optional()
@@ -46,6 +56,8 @@ export const userUpdateSchema = z.object({
   isActive: z.boolean().optional(),
   teacherId: z.string().trim().nullable().optional(),
   studentId: z.string().trim().nullable().optional(),
+  homeroomClassIds: z.array(z.string().trim().min(1)).optional(),
+  teachingAssignments: z.array(teachingAssignmentInputSchema).optional(),
 });
 
 export const schoolConfigSchema = z

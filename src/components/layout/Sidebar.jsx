@@ -323,10 +323,20 @@ export default function Sidebar({ isOpen, onClose }) {
               </div>
               <div style={{
                 fontSize: '11px',
-                color: 'rgba(255,255,255,0.4)',
-                lineHeight: 1.2,
+                color: 'rgba(255,255,255,0.45)',
+                lineHeight: 1.3,
+                overflow: 'hidden',
+                textOverflow: 'ellipsis',
+                whiteSpace: 'nowrap',
               }}>
-                {ROLE_LABELS[user?.role] || user?.role}
+                {Array.isArray(user?.roles) && user.roles.length > 0
+                  ? user.roles.map(r => ({
+                      kepsek: 'Kepsek',
+                      guru_piket: 'Piket',
+                      wali_kelas: 'Wali Kelas',
+                      guru_mapel: 'Mapel',
+                    }[r] || r)).join(' · ')
+                  : (ROLE_LABELS[user?.role] || user?.role)}
               </div>
             </div>
           </div>

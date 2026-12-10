@@ -1,36 +1,59 @@
 /* ============================================================
-   ManajemenAkunPage — CRUD Akun Pengguna SIA (Admin Only)
+   ManajemenAkunPage — CRUD Akun Pengguna & Multi-Role SIA (Admin Only)
+   Mendukung 4 Role Fungsional Inti (Kepsek, Piket, Wali Kelas, Guru Mapel)
+   serta Penugasan Mengajar (Mata Pelajaran + Kelas) & Penetapan Wali Kelas.
    ============================================================ */
 
 import { useState, useMemo } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { getUsers, addUser, updateUser, deleteUser, revokeUserSessions, getTeachers, getStudents } from '../../services/api';
+import {
+  getUsers,
+  addUser,
+  updateUser,
+  deleteUser,
+  revokeUserSessions,
+  getTeachers,
+  getStudents,
+  getClasses,
+  getSubjects,
+  getSchedule,
+} from '../../services/api';
 import { useAuth } from '../../hooks/useAuth';
-import { ROLE_LABELS, USER_ROLES } from '../../config/constants';
+import {
+  ROLE_LABELS,
+  USER_ROLES,
+  FUNCTIONAL_ROLES,
+  FUNCTIONAL_ROLE_META,
+  FUNCTIONAL_ROLE_LIST,
+} from '../../config/constants';
 import Button from '../../components/ui/Button';
-import Badge from '../../components/ui/Badge';
 import Modal from '../../components/ui/Modal';
 import Toast from '../../components/ui/Toast';
 
-const ROLE_OPTIONS = [
-  { value: USER_ROLES.ADMIN, label: ROLE_LABELS[USER_ROLES.ADMIN], variant: 'danger' },
-  { value: USER_ROLES.GURU, label: ROLE_LABELS[USER_ROLES.GURU], variant: 'primary' },
-  { value: USER_ROLES.STAFF, label: ROLE_LABELS[USER_ROLES.STAFF], variant: 'info' },
-  { value: USER_ROLES.KEPSEK, label: ROLE_LABELS[USER_ROLES.KEPSEK], variant: 'warning' },
-  { value: USER_ROLES.WALI_MURID, label: ROLE_LABELS[USER_ROLES.WALI_MURID], variant: 'success' },
+const ACCOUNT_TYPE_OPTIONS = [
+  { value: USER_ROLES.GURU, label: ROLE_LABELS[USER_ROLES.GURU], color: '#2563EB' },
+  { value: USER_ROLES.ADMIN, label: ROLE_LABELS[USER_ROLES.ADMIN], color: '#DC2626' },
+  { value: USER_ROLES.STAFF, label: ROLE_LABELS[USER_ROLES.STAFF], color: '#0284C7' },
+  { value: USER_ROLES.KEPSEK, label: ROLE_LABELS[USER_ROLES.KEPSEK], color: '#D97706' },
+  { value: USER_ROLES.WALI_MURID, label: ROLE_LABELS[USER_ROLES.WALI_MURID], color: '#059669' },
 ];
 
-const getRoleMeta = (role) => ROLE_OPTIONS.find(r => r.value === role) || { label: role, variant: 'default' };
+const MULTI_ROLE_ACCOUNT_TYPES = [USER_ROLES.GURU, USER_ROLES.KEPSEK, USER_ROLES.STAFF];
+
+const getAccountTypeMeta = (role) =>
+  ACCOUNT_TYPE_OPTIONS.find(r => r.value === role) || { label: role, color: '#64748B' };
 
 const EMPTY_FORM = {
   name: '',
   username: '',
   password: '',
   role: USER_ROLES.GURU,
-  isPiket: false,
+  roles: [FUNCTIONAL_ROLES.GURU_MAPEL],
   isActive: true,
   teacherId: '',
   studentId: '',
+  homeroomClassIds: [],
+  subjectRows: [], // [{ subjectId: string, kelasIds: string[] }]
 };
 
 const cardStyle = {
@@ -56,6 +79,53 @@ const labelStyle = {
   color: 'var(--color-text-secondary)',
   marginBottom: '6px',
 };
+
+/** Group flat teachingAssignments [{ subjectId, kelasId }] into editable rows by subjectId */
+function groupAssignmentsToRows(assignments = []) {
+  const map = new Map();
+  for (const item of assignments) {
+    if (!item?.subjectId || !item?.kelasId) continue;
+    const key = String(item.subjectId);
+    if (!map.has(key)) map.set(key, new Set());
+    map.get(key).add(String(item.kelasId));
+  }
+  return Array.from(map.entries()).map(([subjectId, kelasSet]) => ({
+    subjectId,
+    kelasIds: Array.from(kelasSet),
+  }));
+}
+
+/** Flatten subjectRows [{ subjectId, kelasIds }] into unique [{ subjectId, kelasId }] */
+function flattenRowsToAssignments(rows = []) {
+  const seen = new Set();
+  const out = [];
+  for (const row of rows) {
+    if (!row?.subjectId || !Array.isArray(row.kelasIds)) continue;
+    for (const kelasId of row.kelasIds) {
+      if (!kelasId) continue;
+      const key = `${row.subjectId}::${kelasId}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      out.push({ subjectId: String(row.subjectId), kelasId: String(kelasId) });
+    }
+  }
+  return out;
+}
+
+/** Resolve displayable functional roles from an account object */
+function getAccountFunctionalRoles(account) {
+  if (Array.isArray(account.roles) && account.roles.length > 0) {
+    return account.roles;
+  }
+  const derived = [];
+  if (account.role === USER_ROLES.KEPSEK) derived.push(FUNCTIONAL_ROLES.KEPSEK);
+  if (account.isPiket) derived.push(FUNCTIONAL_ROLES.GURU_PIKET);
+  if (Array.isArray(account.homeroomClasses) && account.homeroomClasses.length > 0) {
+    derived.push(FUNCTIONAL_ROLES.WALI_KELAS);
+  }
+  if (account.role === USER_ROLES.GURU) derived.push(FUNCTIONAL_ROLES.GURU_MAPEL);
+  return derived;
+}
 
 export default function ManajemenAkunPage() {
   const { user: currentUser } = useAuth();
@@ -85,6 +155,22 @@ export default function ManajemenAkunPage() {
     queryFn: () => getStudents(),
   });
 
+  const { data: classes = [] } = useQuery({
+    queryKey: ['classes-list'],
+    queryFn: getClasses,
+  });
+
+  const { data: subjects = [] } = useQuery({
+    queryKey: ['subjects-list'],
+    queryFn: getSubjects,
+  });
+
+  const { data: allSchedules = [] } = useQuery({
+    queryKey: ['schedules-all'],
+    queryFn: () => getSchedule(),
+    staleTime: 2 * 60 * 1000,
+  });
+
   const saveMutation = useMutation({
     mutationFn: async (payload) => {
       if (editingUser) {
@@ -95,10 +181,12 @@ export default function ManajemenAkunPage() {
     onSuccess: (res) => {
       if (res.success) {
         queryClient.invalidateQueries({ queryKey: ['users'] });
+        queryClient.invalidateQueries({ queryKey: ['classes-list'] });
+        queryClient.invalidateQueries({ queryKey: ['homeroom-monitoring'] });
         setIsModalOpen(false);
         setEditingUser(null);
         setFormData(EMPTY_FORM);
-        setToast({ message: res.message || 'Akun berhasil disimpan.', type: 'success' });
+        setToast({ message: res.message || 'Akun dan hak akses berhasil disimpan.', type: 'success' });
       } else {
         setToast({ message: res.error || 'Gagal menyimpan akun.', type: 'error' });
       }
@@ -139,7 +227,14 @@ export default function ManajemenAkunPage() {
   const filteredUsers = useMemo(() => {
     const q = search.trim().toLowerCase();
     return users.filter(u => {
-      const matchRole = roleFilter === 'all' || u.role === roleFilter;
+      const fRoles = getAccountFunctionalRoles(u);
+      let matchRole = true;
+      if (roleFilter.startsWith('func:')) {
+        const targetFunc = roleFilter.replace('func:', '');
+        matchRole = fRoles.includes(targetFunc);
+      } else if (roleFilter !== 'all') {
+        matchRole = u.role === roleFilter;
+      }
       const matchQuery = !q
         || (u.name || '').toLowerCase().includes(q)
         || (u.username || '').toLowerCase().includes(q);
@@ -147,13 +242,24 @@ export default function ManajemenAkunPage() {
     });
   }, [users, search, roleFilter]);
 
-  const roleCounts = useMemo(() => ({
-    total: users.length,
-    admin: users.filter(u => u.role === 'admin').length,
-    guru: users.filter(u => u.role === 'guru').length,
-    guruPiket: users.filter(u => u.role === 'guru' && u.isPiket).length,
-    waliMurid: users.filter(u => u.role === 'wali_murid').length,
-  }), [users]);
+  const roleCounts = useMemo(() => {
+    let kepsek = 0;
+    let piket = 0;
+    let wali = 0;
+    let mapel = 0;
+    for (const u of users) {
+      const fRoles = getAccountFunctionalRoles(u);
+      if (fRoles.includes(FUNCTIONAL_ROLES.KEPSEK)) kepsek += 1;
+      if (fRoles.includes(FUNCTIONAL_ROLES.GURU_PIKET)) piket += 1;
+      if (fRoles.includes(FUNCTIONAL_ROLES.WALI_KELAS)) wali += 1;
+      if (fRoles.includes(FUNCTIONAL_ROLES.GURU_MAPEL)) mapel += 1;
+    }
+    return { total: users.length, kepsek, piket, wali, mapel };
+  }, [users]);
+
+  const isMultiRoleAccount = MULTI_ROLE_ACCOUNT_TYPES.includes(formData.role);
+  const hasWaliRole = formData.roles.includes(FUNCTIONAL_ROLES.WALI_KELAS);
+  const hasMapelRole = formData.roles.includes(FUNCTIONAL_ROLES.GURU_MAPEL);
 
   const openCreateModal = () => {
     setEditingUser(null);
@@ -163,17 +269,186 @@ export default function ManajemenAkunPage() {
 
   const openEditModal = (account) => {
     setEditingUser(account);
+    const derivedRoles = getAccountFunctionalRoles(account);
+    const homeroomIds = Array.isArray(account.homeroomClasses)
+      ? account.homeroomClasses.map(c => String(c.id))
+      : [];
+    const subjectRows = groupAssignmentsToRows(account.teachingAssignments || []);
+
     setFormData({
       name: account.name || '',
       username: account.username || '',
       password: '',
       role: account.role || USER_ROLES.GURU,
-      isPiket: Boolean(account.isPiket),
+      roles: MULTI_ROLE_ACCOUNT_TYPES.includes(account.role) ? derivedRoles : [],
       isActive: account.isActive !== false,
       teacherId: account.teacherId || '',
       studentId: account.studentId || '',
+      homeroomClassIds: homeroomIds,
+      subjectRows,
     });
     setIsModalOpen(true);
+  };
+
+  const handleAccountTypeChange = (nextRole) => {
+    setFormData(prev => {
+      let nextRoles = prev.roles;
+      if (nextRole === USER_ROLES.KEPSEK) {
+        nextRoles = prev.roles.includes(FUNCTIONAL_ROLES.KEPSEK)
+          ? prev.roles
+          : [...prev.roles, FUNCTIONAL_ROLES.KEPSEK];
+      } else if (nextRole === USER_ROLES.GURU && prev.roles.length === 0) {
+        nextRoles = [FUNCTIONAL_ROLES.GURU_MAPEL];
+      } else if (!MULTI_ROLE_ACCOUNT_TYPES.includes(nextRole)) {
+        nextRoles = [];
+      }
+      return { ...prev, role: nextRole, roles: nextRoles };
+    });
+  };
+
+  const toggleFunctionalRole = (roleKey) => {
+    setFormData(prev => {
+      const exists = prev.roles.includes(roleKey);
+      const nextRoles = exists
+        ? prev.roles.filter(r => r !== roleKey)
+        : [...prev.roles, roleKey];
+
+      let nextSubjectRows = prev.subjectRows;
+      if (!exists && roleKey === FUNCTIONAL_ROLES.GURU_MAPEL && prev.subjectRows.length === 0 && subjects.length > 0) {
+        nextSubjectRows = [{ subjectId: String(subjects[0].id), kelasIds: [] }];
+      }
+
+      return {
+        ...prev,
+        roles: nextRoles,
+        homeroomClassIds: roleKey === FUNCTIONAL_ROLES.WALI_KELAS && exists ? [] : prev.homeroomClassIds,
+        subjectRows: nextSubjectRows,
+      };
+    });
+  };
+
+  const handleTeacherChange = (nextTeacherId) => {
+    setFormData(prev => {
+      const selectedTeacher = teachers.find(t => String(t.id) === String(nextTeacherId));
+      const autoHomeroom = classes
+        .filter(c => c.teacherId && String(c.teacherId) === String(nextTeacherId))
+        .map(c => String(c.id));
+
+      return {
+        ...prev,
+        teacherId: nextTeacherId,
+        name: prev.name || selectedTeacher?.name || '',
+        homeroomClassIds: prev.roles.includes(FUNCTIONAL_ROLES.WALI_KELAS)
+          ? (prev.homeroomClassIds.length > 0 ? prev.homeroomClassIds : autoHomeroom)
+          : prev.homeroomClassIds,
+      };
+    });
+  };
+
+  const toggleHomeroomClass = (kelasId) => {
+    const strId = String(kelasId);
+    setFormData(prev => {
+      const exists = prev.homeroomClassIds.includes(strId);
+      return {
+        ...prev,
+        homeroomClassIds: exists
+          ? prev.homeroomClassIds.filter(id => id !== strId)
+          : [...prev.homeroomClassIds, strId],
+      };
+    });
+  };
+
+  const addSubjectRow = () => {
+    const usedIds = new Set(formData.subjectRows.map(r => String(r.subjectId)));
+    const firstUnused = subjects.find(s => !usedIds.has(String(s.id))) || subjects[0];
+    setFormData(prev => ({
+      ...prev,
+      subjectRows: [
+        ...prev.subjectRows,
+        { subjectId: firstUnused ? String(firstUnused.id) : '', kelasIds: [] },
+      ],
+    }));
+  };
+
+  const updateSubjectRowSubject = (rowIndex, nextSubjectId) => {
+    setFormData(prev => ({
+      ...prev,
+      subjectRows: prev.subjectRows.map((row, idx) =>
+        idx === rowIndex ? { ...row, subjectId: String(nextSubjectId) } : row
+      ),
+    }));
+  };
+
+  const toggleSubjectRowClass = (rowIndex, kelasId) => {
+    const strId = String(kelasId);
+    setFormData(prev => ({
+      ...prev,
+      subjectRows: prev.subjectRows.map((row, idx) => {
+        if (idx !== rowIndex) return row;
+        const exists = row.kelasIds.includes(strId);
+        return {
+          ...row,
+          kelasIds: exists
+            ? row.kelasIds.filter(id => id !== strId)
+            : [...row.kelasIds, strId],
+        };
+      }),
+    }));
+  };
+
+  const removeSubjectRow = (rowIndex) => {
+    setFormData(prev => ({
+      ...prev,
+      subjectRows: prev.subjectRows.filter((_, idx) => idx !== rowIndex),
+    }));
+  };
+
+  const handleImportFromSchedule = () => {
+    if (!formData.teacherId) {
+      setToast({ message: 'Pilih Data Guru terlebih dahulu agar sistem bisa menarik jadwalnya.', type: 'error' });
+      return;
+    }
+    const selectedTeacher = teachers.find(t => String(t.id) === String(formData.teacherId));
+    const teacherNameLower = (selectedTeacher?.name || '').trim().toLowerCase();
+
+    const matched = allSchedules.filter(s => {
+      if (s.teacherId && String(s.teacherId) === String(formData.teacherId)) return true;
+      if (teacherNameLower && (s.teacher || '').trim().toLowerCase() === teacherNameLower) return true;
+      return false;
+    });
+
+    if (matched.length === 0) {
+      setToast({ message: 'Belum ada jadwal mengajar untuk guru ini di Manajemen Jadwal.', type: 'info' });
+      return;
+    }
+
+    const pairs = [];
+    for (const sch of matched) {
+      const subObj = subjects.find(
+        sub => (sch.subjectId && String(sub.id) === String(sch.subjectId))
+          || (sub.nama || sub.name || '').trim().toLowerCase() === (sch.subject || '').trim().toLowerCase()
+      );
+      const clsObj = classes.find(
+        c => (sch.kelasId && String(c.id) === String(sch.kelasId))
+          || (c.name || '').trim().toLowerCase() === (sch.class || '').trim().toLowerCase()
+      );
+      if (subObj && clsObj) {
+        pairs.push({ subjectId: String(subObj.id), kelasId: String(clsObj.id) });
+      }
+    }
+
+    if (pairs.length === 0) {
+      setToast({ message: 'Jadwal ditemukan, tetapi mapel/kelas belum cocok dengan data master.', type: 'error' });
+      return;
+    }
+
+    const merged = [
+      ...flattenRowsToAssignments(formData.subjectRows),
+      ...pairs,
+    ];
+    const grouped = groupAssignmentsToRows(merged);
+    setFormData(prev => ({ ...prev, subjectRows: grouped }));
+    setToast({ message: `Berhasil menarik ${pairs.length} pasangan Mapel & Kelas dari jadwal.`, type: 'success' });
   };
 
   const handleSubmit = (e) => {
@@ -195,14 +470,37 @@ export default function ManajemenAkunPage() {
       return;
     }
 
+    const teachingAssignments = hasMapelRole ? flattenRowsToAssignments(formData.subjectRows) : [];
+    const homeroomClassIds = hasWaliRole ? formData.homeroomClassIds : [];
+
+    if (formData.role === USER_ROLES.GURU && formData.roles.length === 0) {
+      setToast({ message: 'Pilih minimal 1 peran aktif untuk akun guru.', type: 'error' });
+      return;
+    }
+    if (isMultiRoleAccount && hasWaliRole && !formData.teacherId) {
+      setToast({ message: 'Role Wali Kelas wajib dihubungkan ke Data Guru terlebih dahulu.', type: 'error' });
+      return;
+    }
+    if (isMultiRoleAccount && hasWaliRole && homeroomClassIds.length === 0) {
+      setToast({ message: 'Pilih minimal 1 kelas binaan untuk role Wali Kelas.', type: 'error' });
+      return;
+    }
+    if (isMultiRoleAccount && teachingAssignments.length > 0 && !formData.teacherId) {
+      setToast({ message: 'Penugasan Mapel & Kelas wajib dihubungkan ke Data Guru.', type: 'error' });
+      return;
+    }
+
     const payload = {
       name: formData.name.trim(),
       username: formData.username.trim(),
       role: formData.role,
-      isPiket: formData.role === USER_ROLES.GURU ? Boolean(formData.isPiket) : false,
+      roles: isMultiRoleAccount ? formData.roles : [],
+      isPiket: isMultiRoleAccount ? formData.roles.includes(FUNCTIONAL_ROLES.GURU_PIKET) : false,
       isActive: formData.isActive !== false,
-      teacherId: formData.role === USER_ROLES.GURU ? (formData.teacherId || null) : null,
+      teacherId: isMultiRoleAccount ? (formData.teacherId || null) : null,
       studentId: formData.role === USER_ROLES.WALI_MURID ? (formData.studentId || null) : null,
+      homeroomClassIds: isMultiRoleAccount ? homeroomClassIds : [],
+      teachingAssignments: isMultiRoleAccount ? teachingAssignments : [],
     };
     if (formData.password) {
       payload.password = formData.password;
@@ -210,19 +508,83 @@ export default function ManajemenAkunPage() {
     saveMutation.mutate(payload);
   };
 
-  const getLinkedLabel = (account) => {
-    if (account.teacherId) {
-      const t = teachers.find(g => g.id === account.teacherId);
-      const homeroomNames = Array.isArray(account.homeroomClasses) && account.homeroomClasses.length > 0
-        ? ` • Wali Kelas: ${account.homeroomClasses.map(c => c.name).join(', ')}`
-        : '';
-      return `${t ? `Guru: ${t.name}` : `ID Guru: ${account.teacherId}`}${homeroomNames}`;
-    }
+  const renderRoleCell = (account) => {
+    const typeMeta = getAccountTypeMeta(account.role);
+    const fRoles = MULTI_ROLE_ACCOUNT_TYPES.includes(account.role)
+      ? getAccountFunctionalRoles(account)
+      : [];
+
+    return (
+      <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
+        <div style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontWeight: 600, color: 'var(--color-text)' }}>
+          <span style={{ width: '7px', height: '7px', borderRadius: '50%', background: typeMeta.color, flexShrink: 0 }} />
+          <span>{typeMeta.label}</span>
+        </div>
+        {fRoles.length > 0 && (
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px 10px', fontSize: '11px', color: 'var(--color-text-secondary)' }}>
+            {fRoles.map(roleKey => {
+              const meta = FUNCTIONAL_ROLE_META[roleKey];
+              if (!meta) return null;
+              return (
+                <span key={roleKey} style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', fontWeight: 600, color: meta.color }}>
+                  <span style={{ width: '5px', height: '5px', borderRadius: '50%', background: meta.color }} />
+                  {meta.shortLabel}
+                </span>
+              );
+            })}
+          </div>
+        )}
+      </div>
+    );
+  };
+
+  const renderRelationCell = (account) => {
     if (account.studentId) {
       const s = students.find(st => st.id === account.studentId);
-      return s ? `Siswa: ${s.name} (${s.class})` : (account.studentName ? `Siswa: ${account.studentName}` : `ID Siswa: ${account.studentId}`);
+      return (
+        <div style={{ fontSize: 'var(--font-size-xs)', color: 'var(--color-text-secondary)' }}>
+          {s ? `Siswa: ${s.name} (${s.class})` : (account.studentName ? `Siswa: ${account.studentName}` : `ID Siswa: ${account.studentId}`)}
+        </div>
+      );
     }
-    return '—';
+
+    if (!account.teacherId) {
+      return <span style={{ color: 'var(--color-text-muted)' }}>—</span>;
+    }
+
+    const teacher = teachers.find(g => g.id === account.teacherId);
+    const homerooms = Array.isArray(account.homeroomClasses) ? account.homeroomClasses : [];
+    const assignments = Array.isArray(account.teachingAssignments) ? account.teachingAssignments : [];
+
+    // Summarize teaching assignments grouped by subject
+    const subjectMap = new Map();
+    for (const a of assignments) {
+      const sName = a.subjectName || subjects.find(s => s.id === a.subjectId)?.nama || 'Mapel';
+      const cName = a.kelasName || classes.find(c => c.id === a.kelasId)?.name || 'Kelas';
+      if (!subjectMap.has(sName)) subjectMap.set(sName, []);
+      subjectMap.get(sName).push(cName);
+    }
+    const assignmentSummary = Array.from(subjectMap.entries())
+      .map(([sub, clsList]) => `${sub} (${clsList.join(', ')})`);
+
+    return (
+      <div style={{ display: 'flex', flexDirection: 'column', gap: '3px', fontSize: 'var(--font-size-xs)', color: 'var(--color-text-secondary)', maxWidth: '300px' }}>
+        <div style={{ fontWeight: 600, color: 'var(--color-text)' }}>
+          {teacher ? teacher.name : `Guru #${account.teacherId}`}
+        </div>
+        {homerooms.length > 0 && (
+          <div style={{ color: '#059669', fontWeight: 500 }}>
+            Wali Kelas: {homerooms.map(c => c.name).join(', ')}
+          </div>
+        )}
+        {assignmentSummary.length > 0 && (
+          <div style={{ color: 'var(--color-text-secondary)', lineHeight: 1.4 }}>
+            Ampu: {assignmentSummary.slice(0, 2).join(' · ')}
+            {assignmentSummary.length > 2 ? ` +${assignmentSummary.length - 2} mapel` : ''}
+          </div>
+        )}
+      </div>
+    );
   };
 
   return (
@@ -233,28 +595,29 @@ export default function ManajemenAkunPage() {
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: 'var(--space-4)', marginBottom: 'var(--space-6)' }}>
         <div>
           <h1 style={{ fontSize: 'var(--font-size-2xl)', fontWeight: 'var(--font-weight-bold)', color: 'var(--color-text)', marginBottom: '4px' }}>
-            Manajemen Akun Pengguna
+            Manajemen Akun & Hak Akses
           </h1>
           <p style={{ fontSize: 'var(--font-size-sm)', color: 'var(--color-text-secondary)' }}>
-            Kelola akun login, hak akses peran (RBAC), dan reset password dengan enkripsi aman.
+            Atur kombinasi peran akun guru (Kepsek, Piket, Wali Kelas, Guru Mapel), kelas binaan, dan penugasan mapel per kelas.
           </p>
         </div>
         <Button onClick={openCreateModal}>+ Tambah Akun</Button>
       </div>
 
       {/* KPI Strip */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))', gap: 'var(--space-4)', marginBottom: 'var(--space-6)' }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: 'var(--space-4)', marginBottom: 'var(--space-6)' }}>
         {[
-          { label: 'Total Akun Aktif', value: roleCounts.total, color: 'var(--color-primary)' },
-          { label: 'Administrator', value: roleCounts.admin, color: '#DC2626' },
-          { label: 'Akun Guru (Piket)', value: isLoading ? '—' : `${roleCounts.guru} (${roleCounts.guruPiket} Piket)`, color: '#2563EB' },
-          { label: 'Akun Wali Murid', value: roleCounts.waliMurid, color: '#059669' },
+          { label: 'Total Akun', value: roleCounts.total, color: 'var(--color-text)' },
+          { label: 'Pengawas / Kepsek', value: roleCounts.kepsek, color: '#D97706' },
+          { label: 'Guru Piket', value: roleCounts.piket, color: '#0284C7' },
+          { label: 'Wali Kelas', value: roleCounts.wali, color: '#059669' },
+          { label: 'Guru Mapel', value: roleCounts.mapel, color: '#4F46E5' },
         ].map((item) => (
-          <div key={item.label} style={{ ...cardStyle, padding: 'var(--space-5)' }}>
-            <div style={{ fontSize: 'var(--font-size-xs)', color: 'var(--color-text-muted)', fontWeight: 600, marginBottom: '8px' }}>
+          <div key={item.label} style={{ ...cardStyle, padding: 'var(--space-4) var(--space-5)' }}>
+            <div style={{ fontSize: 'var(--font-size-xs)', color: 'var(--color-text-muted)', fontWeight: 600, marginBottom: '6px' }}>
               {item.label}
             </div>
-            <div style={{ fontSize: 'var(--font-size-xl)', fontWeight: 800, color: item.color, fontVariantNumeric: 'tabular-nums' }}>
+            <div style={{ fontSize: 'var(--font-size-2xl)', fontWeight: 800, color: item.color, fontVariantNumeric: 'tabular-nums' }}>
               {isLoading ? '—' : item.value}
             </div>
           </div>
@@ -274,13 +637,20 @@ export default function ManajemenAkunPage() {
           <select
             value={roleFilter}
             onChange={(e) => setRoleFilter(e.target.value)}
-            style={{ ...inputStyle, width: 'auto', minWidth: '180px' }}
+            style={{ ...inputStyle, width: 'auto', minWidth: '210px' }}
             aria-label="Filter peran"
           >
-            <option value="all">Semua Peran</option>
-            {ROLE_OPTIONS.map(r => (
-              <option key={r.value} value={r.value}>{r.label}</option>
-            ))}
+            <option value="all">Semua Tipe & Peran</option>
+            <optgroup label="Peran Fungsional Guru">
+              {FUNCTIONAL_ROLE_LIST.map(r => (
+                <option key={r.key} value={`func:${r.key}`}>{r.label}</option>
+              ))}
+            </optgroup>
+            <optgroup label="Tipe Akun Utama">
+              {ACCOUNT_TYPE_OPTIONS.map(r => (
+                <option key={r.value} value={r.value}>{r.label}</option>
+              ))}
+            </optgroup>
           </select>
         </div>
       </div>
@@ -293,9 +663,9 @@ export default function ManajemenAkunPage() {
               <tr style={{ background: 'var(--color-bg)', borderBottom: '1px solid var(--color-border)', textAlign: 'left' }}>
                 <th style={{ padding: '12px 16px', fontWeight: 600, color: 'var(--color-text-secondary)' }}>Nama Lengkap</th>
                 <th style={{ padding: '12px 16px', fontWeight: 600, color: 'var(--color-text-secondary)' }}>Username</th>
-                <th style={{ padding: '12px 16px', fontWeight: 600, color: 'var(--color-text-secondary)' }}>Peran</th>
-                <th style={{ padding: '12px 16px', fontWeight: 600, color: 'var(--color-text-secondary)' }}>Status & Sesi</th>
-                <th style={{ padding: '12px 16px', fontWeight: 600, color: 'var(--color-text-secondary)' }}>Relasi Data</th>
+                <th style={{ padding: '12px 16px', fontWeight: 600, color: 'var(--color-text-secondary)' }}>Peran Aktif</th>
+                <th style={{ padding: '12px 16px', fontWeight: 600, color: 'var(--color-text-secondary)' }}>Status</th>
+                <th style={{ padding: '12px 16px', fontWeight: 600, color: 'var(--color-text-secondary)' }}>Penugasan & Relasi</th>
                 <th style={{ padding: '12px 16px', fontWeight: 600, color: 'var(--color-text-secondary)', textAlign: 'right' }}>Aksi</th>
               </tr>
             </thead>
@@ -316,15 +686,14 @@ export default function ManajemenAkunPage() {
                 </tr>
               ) : (
                 filteredUsers.map((account) => {
-                  const roleMeta = getRoleMeta(account.role);
                   const isSelf = currentUser?.id === account.id;
                   const isActive = account.isActive !== false;
                   return (
-                    <tr key={account.id} style={{ borderBottom: '1px solid var(--color-border-light)', opacity: isActive ? 1 : 0.72 }}>
+                    <tr key={account.id} style={{ borderBottom: '1px solid var(--color-border-light)', opacity: isActive ? 1 : 0.65 }}>
                       <td style={{ padding: '14px 16px', fontWeight: 600, color: 'var(--color-text)' }}>
                         {account.name}
                         {isSelf && (
-                          <span style={{ marginLeft: '8px', fontSize: '11px', color: 'var(--color-primary)', fontWeight: 600 }}>
+                          <span style={{ marginLeft: '6px', fontSize: '11px', color: 'var(--color-primary)', fontWeight: 600 }}>
                             (Anda)
                           </span>
                         )}
@@ -333,33 +702,24 @@ export default function ManajemenAkunPage() {
                         @{account.username}
                       </td>
                       <td style={{ padding: '14px 16px' }}>
-                        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', alignItems: 'center' }}>
-                          <Badge variant={roleMeta.variant}>{roleMeta.label}</Badge>
-                          {account.role === 'guru' && account.isPiket && (
-                            <Badge variant="info">Guru Piket</Badge>
-                          )}
-                          {account.role === 'guru' && Array.isArray(account.homeroomClasses) && account.homeroomClasses.length > 0 && (
-                            <Badge variant="success">Wali Kelas</Badge>
-                          )}
-                        </div>
+                        {renderRoleCell(account)}
                       </td>
                       <td style={{ padding: '14px 16px', whiteSpace: 'nowrap' }}>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                          <Badge variant={isActive ? 'success' : 'danger'}>
-                            {isActive ? 'Aktif' : 'Nonaktif'}
-                          </Badge>
-                          <span style={{ fontSize: '11px', fontFamily: 'monospace', color: 'var(--color-text-secondary)' }}>
+                        <div style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontSize: 'var(--font-size-xs)', fontWeight: 600, color: isActive ? '#059669' : '#DC2626' }}>
+                          <span style={{ width: '7px', height: '7px', borderRadius: '50%', background: isActive ? '#10B981' : '#EF4444' }} />
+                          <span>{isActive ? 'Aktif' : 'Nonaktif'}</span>
+                          <span style={{ fontFamily: 'monospace', color: 'var(--color-text-muted)', fontWeight: 500 }}>
                             v{account.tokenVersion || 1}
                           </span>
                         </div>
                       </td>
-                      <td style={{ padding: '14px 16px', color: 'var(--color-text-secondary)', fontSize: 'var(--font-size-xs)' }}>
-                        {getLinkedLabel(account)}
+                      <td style={{ padding: '14px 16px' }}>
+                        {renderRelationCell(account)}
                       </td>
                       <td style={{ padding: '14px 16px', textAlign: 'right', whiteSpace: 'nowrap' }}>
                         <div style={{ display: 'inline-flex', gap: '6px', flexWrap: 'nowrap', justifyContent: 'flex-end', alignItems: 'center' }}>
                           <Button variant="secondary" size="xs" onClick={() => openEditModal(account)}>
-                            Edit / Reset
+                            Edit / Role
                           </Button>
                           <Button
                             variant="outline"
@@ -390,27 +750,27 @@ export default function ManajemenAkunPage() {
         </div>
       </div>
 
-      {/* Create / Edit Modal */}
+      {/* Create / Edit Multi-Role Modal */}
       <Modal
         isOpen={isModalOpen}
         onClose={() => setIsModalOpen(false)}
-        title={editingUser ? `Edit Akun — ${editingUser.username}` : 'Tambah Akun Baru'}
-        size="md"
+        title={editingUser ? `Edit Akun & Peran — @${editingUser.username}` : 'Tambah Akun Baru'}
+        size="lg"
       >
-        <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-4)' }}>
-          <div>
-            <label style={labelStyle}>Nama Lengkap *</label>
-            <input
-              type="text"
-              required
-              value={formData.name}
-              onChange={(e) => setFormData({ ...formData, name: e.target.value })}
-              placeholder="Contoh: Ahmad Fauzi, S.Pd."
-              style={inputStyle}
-            />
-          </div>
-
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 'var(--space-3)' }}>
+        <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-5)' }}>
+          {/* Basic Info */}
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 'var(--space-3)' }}>
+            <div>
+              <label style={labelStyle}>Nama Lengkap *</label>
+              <input
+                type="text"
+                required
+                value={formData.name}
+                onChange={(e) => setFormData({ ...formData, name: e.target.value })}
+                placeholder="Contoh: Ahmad Fauzi, S.Pd."
+                style={inputStyle}
+              />
+            </div>
             <div>
               <label style={labelStyle}>Username *</label>
               <input
@@ -422,75 +782,251 @@ export default function ManajemenAkunPage() {
                 style={inputStyle}
               />
             </div>
+          </div>
+
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 'var(--space-3)' }}>
             <div>
-              <label style={labelStyle}>Peran (Role) *</label>
+              <label style={labelStyle}>Tipe Akun Utama *</label>
               <select
                 value={formData.role}
-                onChange={(e) => setFormData({ ...formData, role: e.target.value })}
+                onChange={(e) => handleAccountTypeChange(e.target.value)}
                 style={inputStyle}
               >
-                {ROLE_OPTIONS.map(r => (
+                {ACCOUNT_TYPE_OPTIONS.map(r => (
                   <option key={r.value} value={r.value}>{r.label}</option>
                 ))}
               </select>
             </div>
+            <div>
+              <label style={labelStyle}>
+                {editingUser ? 'Password Baru (opsional)' : 'Password * (min. 6 karakter)'}
+              </label>
+              <input
+                type="password"
+                required={!editingUser}
+                minLength={editingUser ? undefined : 6}
+                value={formData.password}
+                onChange={(e) => setFormData({ ...formData, password: e.target.value })}
+                placeholder={editingUser ? 'Kosongkan jika tidak diubah' : 'Minimal 6 karakter'}
+                style={inputStyle}
+              />
+            </div>
           </div>
 
-          <div>
-            <label style={labelStyle}>
-              {editingUser ? 'Password Baru (kosongkan jika tidak diubah)' : 'Password * (min. 6 karakter)'}
-            </label>
-            <input
-              type="password"
-              required={!editingUser}
-              minLength={editingUser ? undefined : 6}
-              value={formData.password}
-              onChange={(e) => setFormData({ ...formData, password: e.target.value })}
-              placeholder={editingUser ? 'Biarkan kosong untuk tetap memakai password lama' : 'Minimal 6 karakter'}
-              style={inputStyle}
-            />
-          </div>
-
-          {formData.role === USER_ROLES.GURU && (
+          {/* Multi-Role Teacher Configuration */}
+          {isMultiRoleAccount && (
             <>
               <div>
-                <label style={labelStyle}>Hubungkan ke Data Guru (Wali Kelas otomatis terdeteksi)</label>
+                <label style={labelStyle}>
+                  Hubungkan ke Master Data Guru {(hasWaliRole || hasMapelRole) ? '*' : '(Opsional)'}
+                </label>
                 <select
                   value={formData.teacherId}
-                  onChange={(e) => setFormData({ ...formData, teacherId: e.target.value })}
+                  onChange={(e) => handleTeacherChange(e.target.value)}
                   style={inputStyle}
                 >
-                  <option value="">— Tidak dihubungkan —</option>
+                  <option value="">— Pilih Data Guru —</option>
                   {teachers.map(t => (
-                    <option key={t.id} value={t.id}>{t.name} ({t.nip || 'Non-NIP'})</option>
+                    <option key={t.id} value={t.id}>
+                      {t.name} {t.nip ? `(${t.nip})` : ''}
+                    </option>
                   ))}
                 </select>
               </div>
-              <label style={{
-                display: 'flex',
-                alignItems: 'flex-start',
-                gap: '10px',
-                padding: '12px 14px',
-                borderRadius: 'var(--radius-lg)',
-                border: '1px solid var(--color-border)',
-                background: formData.isPiket ? '#EFF6FF' : 'var(--color-bg)',
-                cursor: 'pointer',
-              }}>
-                <input
-                  type="checkbox"
-                  checked={Boolean(formData.isPiket)}
-                  onChange={(e) => setFormData({ ...formData, isPiket: e.target.checked })}
-                  style={{ marginTop: '3px', width: '16px', height: '16px', accentColor: '#2563EB' }}
-                />
-                <span>
-                  <strong style={{ display: 'block', fontSize: 'var(--font-size-sm)', color: 'var(--color-text)' }}>
-                    Tugas Khusus: Guru Piket
-                  </strong>
-                  <span style={{ fontSize: 'var(--font-size-xs)', color: 'var(--color-text-secondary)', lineHeight: 1.4, display: 'block', marginTop: '2px' }}>
-                    Aktifkan agar guru ini dapat menginput absensi piket pagi/sore siswa. Tanpa centang ini, guru hanya dapat menginput absen mapel.
-                  </span>
-                </span>
-              </label>
+
+              {/* 4 Core Functional Roles */}
+              <div>
+                <label style={labelStyle}>Peran Aktif (Bisa Lebih dari Satu)</label>
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: '10px' }}>
+                  {FUNCTIONAL_ROLE_LIST.map((roleMeta) => {
+                    const checked = formData.roles.includes(roleMeta.key);
+                    return (
+                      <label
+                        key={roleMeta.key}
+                        style={{
+                          display: 'flex',
+                          alignItems: 'flex-start',
+                          gap: '10px',
+                          padding: '12px 14px',
+                          borderRadius: 'var(--radius-lg)',
+                          border: `1.5px solid ${checked ? roleMeta.color : 'var(--color-border)'}`,
+                          background: checked ? roleMeta.bg : 'var(--color-surface)',
+                          cursor: 'pointer',
+                          transition: 'border-color 150ms ease, background 150ms ease',
+                        }}
+                      >
+                        <input
+                          type="checkbox"
+                          checked={checked}
+                          onChange={() => toggleFunctionalRole(roleMeta.key)}
+                          style={{ marginTop: '2px', width: '16px', height: '16px', accentColor: roleMeta.color, flexShrink: 0 }}
+                        />
+                        <span style={{ minWidth: 0 }}>
+                          <strong style={{ display: 'block', fontSize: 'var(--font-size-sm)', color: 'var(--color-text)' }}>
+                            {roleMeta.label}
+                          </strong>
+                          <span style={{ display: 'block', fontSize: '11px', color: 'var(--color-text-secondary)', lineHeight: 1.4, marginTop: '2px' }}>
+                            {roleMeta.description}
+                          </span>
+                        </span>
+                      </label>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Admin-Only Wali Kelas Picker */}
+              {hasWaliRole && (
+                <div style={{
+                  padding: '14px 16px',
+                  borderRadius: 'var(--radius-lg)',
+                  border: '1px solid #A7F3D0',
+                  background: '#F0FDF4',
+                }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px', gap: '8px', flexWrap: 'wrap' }}>
+                    <strong style={{ fontSize: 'var(--font-size-sm)', color: '#065F46' }}>
+                      Penetapan Kelas Binaan (Wali Kelas — Khusus Admin)
+                    </strong>
+                    <span style={{ fontSize: '11px', color: '#047857', fontWeight: 600 }}>
+                      {formData.homeroomClassIds.length} kelas dipilih
+                    </span>
+                  </div>
+                  <p style={{ fontSize: '11px', color: '#047857', marginBottom: '10px', lineHeight: 1.4 }}>
+                    Memilih kelas di sini otomatis menetapkan guru ini sebagai Wali Kelas resmi pada data master kelas.
+                  </p>
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
+                    {classes.map(cls => {
+                      const clsId = String(cls.id);
+                      const isSelected = formData.homeroomClassIds.includes(clsId);
+                      const ownedByOther = cls.teacherId && String(cls.teacherId) !== String(formData.teacherId);
+                      return (
+                        <button
+                          key={cls.id}
+                          type="button"
+                          onClick={() => toggleHomeroomClass(cls.id)}
+                          title={ownedByOther ? `Saat ini diampu: ${cls.homeroomTeacher}` : cls.name}
+                          style={{
+                            padding: '6px 12px',
+                            borderRadius: '8px',
+                            fontSize: '12px',
+                            fontWeight: 600,
+                            cursor: 'pointer',
+                            border: `1.5px solid ${isSelected ? '#059669' : '#CBD5E1'}`,
+                            background: isSelected ? '#059669' : '#FFFFFF',
+                            color: isSelected ? '#FFFFFF' : '#334155',
+                            transition: 'all 120ms ease',
+                          }}
+                        >
+                          {cls.name}
+                          {ownedByOther && !isSelected ? ` · ${cls.homeroomTeacher?.split(',')[0] || 'Terisi'}` : ''}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
+              {/* Guru Mapel Teaching Assignment Matrix (Mapel + Kelas) */}
+              {hasMapelRole && (
+                <div style={{
+                  padding: '14px 16px',
+                  borderRadius: 'var(--radius-lg)',
+                  border: '1px solid #C7D2FE',
+                  background: '#F8FAFF',
+                }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px', gap: '8px', flexWrap: 'wrap' }}>
+                    <div>
+                      <strong style={{ fontSize: 'var(--font-size-sm)', color: '#3730A3', display: 'block' }}>
+                        Penugasan Mengajar (Mata Pelajaran + Kelas)
+                      </strong>
+                      <span style={{ fontSize: '11px', color: '#4F46E5' }}>
+                        Satu mapel (mis. Matematika) bisa diajar guru berbeda di kelas berbeda; 1 guru juga bisa mengampu 2+ mapel.
+                      </span>
+                    </div>
+                    <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
+                      <Button type="button" variant="outline" size="xs" onClick={handleImportFromSchedule}>
+                        Tarik dari Jadwal
+                      </Button>
+                      <Button type="button" variant="secondary" size="xs" onClick={addSubjectRow}>
+                        + Tambah Mapel
+                      </Button>
+                    </div>
+                  </div>
+
+                  {formData.subjectRows.length === 0 ? (
+                    <div style={{
+                      padding: '14px',
+                      borderRadius: '10px',
+                      border: '1px dashed #CBD5E1',
+                      background: '#FFFFFF',
+                      fontSize: '12px',
+                      color: '#64748B',
+                      textAlign: 'center',
+                    }}>
+                      Belum ada pasangan Mapel & Kelas. Klik <strong>+ Tambah Mapel</strong> atau <strong>Tarik dari Jadwal</strong> untuk membatasi kelas yang diajar guru ini.
+                    </div>
+                  ) : (
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', marginTop: '10px' }}>
+                      {formData.subjectRows.map((row, rowIdx) => (
+                        <div
+                          key={rowIdx}
+                          style={{
+                            padding: '12px',
+                            borderRadius: '10px',
+                            background: '#FFFFFF',
+                            border: '1px solid #E2E8F0',
+                          }}
+                        >
+                          <div style={{ display: 'flex', gap: '8px', alignItems: 'center', marginBottom: '10px' }}>
+                            <select
+                              value={row.subjectId}
+                              onChange={(e) => updateSubjectRowSubject(rowIdx, e.target.value)}
+                              style={{ ...inputStyle, padding: '6px 10px', flex: 1 }}
+                            >
+                              <option value="">— Pilih Mata Pelajaran —</option>
+                              {subjects.map(s => (
+                                <option key={s.id} value={s.id}>{s.nama || s.name}</option>
+                              ))}
+                            </select>
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="xs"
+                              onClick={() => removeSubjectRow(rowIdx)}
+                            >
+                              Hapus
+                            </Button>
+                          </div>
+                          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
+                            {classes.map(cls => {
+                              const selected = row.kelasIds.includes(String(cls.id));
+                              return (
+                                <button
+                                  key={cls.id}
+                                  type="button"
+                                  onClick={() => toggleSubjectRowClass(rowIdx, cls.id)}
+                                  style={{
+                                    padding: '5px 10px',
+                                    borderRadius: '7px',
+                                    fontSize: '12px',
+                                    fontWeight: 600,
+                                    cursor: 'pointer',
+                                    border: `1px solid ${selected ? '#4F46E5' : '#CBD5E1'}`,
+                                    background: selected ? '#4F46E5' : '#F8FAFC',
+                                    color: selected ? '#FFFFFF' : '#475569',
+                                  }}
+                                >
+                                  {cls.name}
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
             </>
           )}
 
@@ -535,14 +1071,14 @@ export default function ManajemenAkunPage() {
                   Status Akun Aktif
                 </strong>
                 <span style={{ fontSize: 'var(--font-size-xs)', color: 'var(--color-text-secondary)', lineHeight: 1.4, display: 'block', marginTop: '2px' }}>
-                  Jika dinonaktifkan, seluruh sesi perangkat aktif akun ini langsung diputus otomatis dan pengguna tidak dapat masuk kembali.
+                  Jika dinonaktifkan, seluruh sesi perangkat aktif akun ini langsung diputus otomatis.
                 </span>
               </span>
             </label>
           )}
 
-          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 'var(--space-2)', marginTop: 'var(--space-2)' }}>
-            <Button variant="ghost" onClick={() => setIsModalOpen(false)}>Batal</Button>
+          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 'var(--space-2)', marginTop: 'var(--space-1)' }}>
+            <Button type="button" variant="ghost" onClick={() => setIsModalOpen(false)}>Batal</Button>
             <Button type="submit" loading={saveMutation.isPending}>
               {editingUser ? 'Simpan Perubahan' : 'Buat Akun'}
             </Button>

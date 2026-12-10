@@ -62,6 +62,7 @@ export function createTokenVersionGuard({ lookupUserState, ttlMs = 30 * 1000 } =
           exists: Boolean(state),
           isActive: state ? state.isActive !== false : false,
           tokenVersion: state ? (Number(state.tokenVersion) || 1) : 0,
+          authContext: state?.authContext || null,
           expiresAt: now + ttlMs,
         };
         if (cache.size > 2000) {
@@ -95,6 +96,14 @@ export function createTokenVersionGuard({ lookupUserState, ttlMs = 30 * 1000 } =
           ? 'Akun Anda telah dinonaktifkan oleh administrator. Hubungi admin sekolah.'
           : 'Sesi Anda telah dicabut atau password baru saja diubah. Silakan login kembali.',
       });
+    }
+
+    // Hydrate live multi-role & assignment context so role/assignment updates apply immediately
+    if (entry.authContext) {
+      req.authUser = {
+        ...req.authUser,
+        ...entry.authContext,
+      };
     }
 
     return next();

@@ -1,4 +1,5 @@
 import { DEFAULT_SCHOOL_GEOFENCE } from '../authUtils.js';
+import { buildSafeAuthUserPrisma, findUserSafelyPrisma } from './roleSyncHelpers.js';
 import {
   computePaymentStatus,
   createAuditLogger,
@@ -22,13 +23,25 @@ export function createPrismaBackendModules(prisma, { getActiveTahunAjar, invalid
   const tokenVersionGuard = createTokenVersionGuard({
     lookupUserState: async (userId) => {
       try {
-        const user = await prisma.user.findUnique({
-          where: { id: userId },
-          select: { id: true, isActive: true, tokenVersion: true },
-        });
-        return user || null;
-      } catch (err) {
-        // Backward compatibility if DB migration for tokenVersion/isActive hasn't been pushed yet
+        const user = await findUserSafelyPrisma(prisma, { id: userId });
+        if (!user) return null;
+        const safe = await buildSafeAuthUserPrisma(prisma, user);
+        return {
+          id: safe.id,
+          isActive: safe.isActive !== false,
+          tokenVersion: safe.tokenVersion || 1,
+          authContext: {
+            role: safe.role,
+            roles: safe.roles,
+            isPiket: safe.isPiket,
+            teacherId: safe.teacherId,
+            studentId: safe.studentId,
+            homeroomClasses: safe.homeroomClasses,
+            teachingAssignments: safe.teachingAssignments,
+            capabilities: safe.capabilities,
+          },
+        };
+      } catch {
         const fallback = await prisma.user.findUnique({
           where: { id: userId },
           select: { id: true },

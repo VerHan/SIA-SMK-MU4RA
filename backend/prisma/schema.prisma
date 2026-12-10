@@ -43,7 +43,8 @@ model User {
   password  String
   name      String
   role         String   // admin, guru, staff, wali_murid, kepsek
-  isPiket      Boolean  @default(false) // Hak akses khusus Guru Piket (hanya berlaku untuk role guru)
+  roles        String[] @default([]) // Multi-role fungsional: kepsek, guru_piket, wali_kelas, guru_mapel
+  isPiket      Boolean  @default(false) // Hak akses khusus Guru Piket (tersinkronisasi otomatis dengan roles)
   isActive     Boolean  @default(true)  // Nonaktifkan akun untuk memutus akses seketika
   tokenVersion Int      @default(1)     // Dinaikkan saat ganti password / revoke sesi agar sesi perangkat lama langsung terputus
   teacherId    String?  // Link ke Guru (opsional, hanya untuk role guru)
@@ -79,7 +80,8 @@ model Guru {
   absensiGuru           AbsensiGuru[]
   absensiMapel          AbsensiMapel[]
   recordedAbsensi       Absensi[]       @relation("AbsensiRecordedByGuru")
-  recordedAbsensiSholat AbsensiSholat[] @relation("AbsensiSholatRecordedByGuru")
+  recordedAbsensiSholat AbsensiSholat[]     @relation("AbsensiSholatRecordedByGuru")
+  penugasanMengajar     PenugasanMengajar[]
   users                 User[]
 }
 
@@ -125,8 +127,9 @@ model Kelas {
   riwayatKelas  RiwayatKelas[]
   jadwal        Jadwal[]
   absensi       Absensi[]
-  absensiSholat AbsensiSholat[]
-  absensiMapel  AbsensiMapel[]
+  absensiSholat     AbsensiSholat[]
+  absensiMapel      AbsensiMapel[]
+  penugasanMengajar PenugasanMengajar[]
 
   @@index([teacherId])
 }
@@ -148,9 +151,28 @@ model MataPelajaran {
   kelompok String?  // Normatif, Adaptif, Produktif
   
   // Relations
-  jadwal       Jadwal[]
-  nilai        Nilai[]
-  absensiMapel AbsensiMapel[]
+  jadwal            Jadwal[]
+  nilai             Nilai[]
+  absensiMapel      AbsensiMapel[]
+  penugasanMengajar PenugasanMengajar[]
+}
+
+model PenugasanMengajar {
+  id        String   @id @default(uuid())
+  teacherId String
+  subjectId String
+  kelasId   String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  teacher Guru          @relation(fields: [teacherId], references: [id], onDelete: Cascade)
+  subject MataPelajaran @relation(fields: [subjectId], references: [id], onDelete: Cascade)
+  kelas   Kelas         @relation(fields: [kelasId], references: [id], onDelete: Cascade)
+
+  @@unique([teacherId, subjectId, kelasId])
+  @@index([teacherId])
+  @@index([subjectId])
+  @@index([kelasId])
 }
 
 model KalenderAkademik {

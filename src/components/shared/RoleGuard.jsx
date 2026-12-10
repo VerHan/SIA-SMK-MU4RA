@@ -9,8 +9,12 @@
 import { useAuth } from '../../hooks/useAuth';
 
 const CAPABILITY_HINTS = {
-  canInputPiket: 'Fitur ini khusus untuk Guru dengan tugas Piket, Staff, atau Admin.',
-  canMonitorHomeroom: 'Fitur ini khusus untuk Wali Kelas, Kepsek, Staff, atau Admin.',
+  canSuperviseClasses: 'Fitur Pengawas Kelas Live khusus untuk Kepala Sekolah (role Kepsek) atau Admin.',
+  canInputPiket: 'Fitur ini khusus untuk Guru dengan role Guru Piket, Staff, atau Admin.',
+  canMonitorHomeroom: 'Fitur ini khusus untuk Guru dengan role Wali Kelas yang telah ditetapkan Admin, Kepsek, atau Admin.',
+  canTeachSubjects: 'Fitur ini khusus untuk Guru dengan role Guru Mapel atau Admin.',
+  canInputMapel: 'Fitur ini khusus untuk Guru dengan role Guru Mapel atau Admin.',
+  canInputGrades: 'Fitur input nilai khusus untuk Guru dengan role Guru Mapel atau Admin.',
   canMonitorOwnChild: 'Akun wali murid belum terhubung dengan data siswa. Hubungi admin sekolah.',
 };
 

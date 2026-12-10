@@ -1,13 +1,17 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  buildUserCapabilities,
   createCorsOptions,
   DEFAULT_SCHOOL_GEOFENCE,
   evaluateGeofenceProximity,
+  FUNCTIONAL_ROLES,
   getSessionSecret,
   isHttpsRequest,
+  isTeacherAssignedToPair,
   MAX_GPS_ACCURACY_BUFFER_METERS,
   normalizeRole,
+  resolveFunctionalRoles,
   setSessionCookie,
   signToken,
   validateGeofenceCoords,
@@ -151,3 +155,98 @@ test('evaluateGeofenceProximity allows bounded indoor GPS drift while blocking s
   assert.equal(spoofedOutside.allowedMeters, 250 + MAX_GPS_ACCURACY_BUFFER_METERS);
   assert.equal(spoofedOutside.isWithin, false);
 });
+
+test('resolveFunctionalRoles supports explicit multi-role arrays and backward-compatible legacy fallback', () => {
+  assert.deepEqual(FUNCTIONAL_ROLES, ['kepsek', 'guru_piket', 'wali_kelas', 'guru_mapel']);
+
+  const explicit = resolveFunctionalRoles({
+    role: 'guru',
+    roles: ['KEPSEK', 'guru_piket', 'wali_kelas', 'unknown_role'],
+  });
+  assert.deepEqual(explicit, ['kepsek', 'guru_piket', 'wali_kelas']);
+
+  const legacyGuruPiketWali = resolveFunctionalRoles(
+    { role: 'guru', roles: [], isPiket: true },
+    [{ id: 'k1', name: 'X TKR 1' }]
+  );
+  assert.ok(legacyGuruPiketWali.includes('guru_piket'));
+  assert.ok(legacyGuruPiketWali.includes('wali_kelas'));
+  assert.ok(legacyGuruPiketWali.includes('guru_mapel'));
+  assert.ok(!legacyGuruPiketWali.includes('kepsek'));
+});
+
+test('buildUserCapabilities enforces granular permissions for combined and single functional roles', () => {
+  const piketOnly = buildUserCapabilities(
+    { role: 'guru', roles: ['guru_piket'] },
+    []
+  );
+  assert.equal(piketOnly.canInputPiket, true);
+  assert.equal(piketOnly.canTeachSubjects, false);
+  assert.equal(piketOnly.canInputGrades, false);
+  assert.equal(piketOnly.canSuperviseClasses, false);
+  assert.equal(piketOnly.canMonitorHomeroom, false);
+
+  const waliWithoutClass = buildUserCapabilities(
+    { role: 'guru', roles: ['wali_kelas'] },
+    []
+  );
+  assert.equal(waliWithoutClass.canMonitorHomeroom, false);
+
+  const combinedTeacher = buildUserCapabilities(
+    { role: 'guru', roles: ['kepsek', 'guru_piket', 'wali_kelas', 'guru_mapel'] },
+    [{ id: 'k1', name: 'X TKR 1' }]
+  );
+  assert.equal(combinedTeacher.canSuperviseClasses, true);
+  assert.equal(combinedTeacher.canInputPiket, true);
+  assert.equal(combinedTeacher.canMonitorHomeroom, true);
+  assert.equal(combinedTeacher.canTeachSubjects, true);
+  assert.equal(combinedTeacher.canInputMapel, true);
+  assert.equal(combinedTeacher.canInputGrades, true);
+});
+
+test('isTeacherAssignedToPair isolates shared subjects across teachers and allows multi-subject teachers', () => {
+  // Teacher A teaches Matematika in X TKR 1 & X TKR 2, and Bahasa Inggris in XI TSM 1
+  const teacherA = {
+    role: 'guru',
+    roles: ['guru_mapel'],
+    teachingAssignments: [
+      { subjectId: 'mp_mtk', subjectName: 'Matematika', kelasId: 'k_xtkr1', kelasName: 'X TKR 1' },
+      { subjectId: 'mp_mtk', subjectName: 'Matematika', kelasId: 'k_xtkr2', kelasName: 'X TKR 2' },
+      { subjectId: 'mp_bing', subjectName: 'Bahasa Inggris', kelasId: 'k_xitsm1', kelasName: 'XI TSM 1' },
+    ],
+  };
+
+  // Allowed pairs for Teacher A
+  assert.equal(isTeacherAssignedToPair(teacherA, { subjectId: 'mp_mtk', kelasId: 'k_xtkr1' }), true);
+  assert.equal(isTeacherAssignedToPair(teacherA, { subjectName: 'Matematika', kelasName: 'X TKR 2' }), true);
+  assert.equal(isTeacherAssignedToPair(teacherA, { subjectName: 'Bahasa Inggris', className: 'XI TSM 1' }), true);
+
+  // Blocked pairs: Matematika in another teacher's class (XI TSM 1), or wrong subject in X TKR 1
+  assert.equal(isTeacherAssignedToPair(teacherA, { subjectId: 'mp_mtk', kelasId: 'k_xitsm1' }), false);
+  assert.equal(isTeacherAssignedToPair(teacherA, { subjectName: 'Bahasa Inggris', kelasName: 'X TKR 1' }), false);
+
+  // Admin always allowed
+  assert.equal(isTeacherAssignedToPair({ role: 'admin', teachingAssignments: [] }, { subjectId: 'mp_mtk', kelasId: 'k_xitsm1' }), true);
+});
+
+test('signToken and verifyToken preserve multi-role functional roles and teachingAssignments', () => {
+  const token = signToken({
+    id: 'u_multi',
+    username: 'guru_multi',
+    name: 'Ahmad Multi',
+    role: 'guru',
+    roles: ['kepsek', 'guru_mapel'],
+    teachingAssignments: [
+      { subjectId: 'mp1', subjectName: 'Matematika', kelasId: 'k1', kelasName: 'X TKR 1' },
+    ],
+  });
+  const verified = verifyToken(token);
+  assert.ok(verified);
+  assert.deepEqual(verified.roles, ['kepsek', 'guru_mapel']);
+  assert.equal(verified.capabilities.canSuperviseClasses, true);
+  assert.equal(verified.capabilities.canTeachSubjects, true);
+  assert.equal(verified.teachingAssignments.length, 1);
+  assert.equal(verified.teachingAssignments[0].subjectId, 'mp1');
+  assert.equal(verified.teachingAssignments[0].kelasName, 'X TKR 1');
+});
+

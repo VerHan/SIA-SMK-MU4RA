@@ -1,8 +1,10 @@
 /* ============================================================
    MobileNilaiPage.jsx — Lihat & Input Cepat Nilai Siswa (Mobile)
+   Tersinkronisasi dengan Penugasan Mengajar (Mapel + Kelas)
+   untuk role Guru Mapel & mode pantau untuk Kepsek.
    ============================================================ */
 
-import { useState } from 'react';
+import { useState, useMemo } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { getClasses, getStudents, getGrades, addGrade, getSubjects } from '../../services/api';
 import { useAuth } from '../../hooks/useAuth';
@@ -11,8 +13,12 @@ import Toast from '../../components/ui/Toast';
 const GRADE_TYPES = ['Tugas', 'UH', 'UTS', 'UAS', 'Praktik'];
 
 export default function MobileNilaiPage() {
-  const { hasRole } = useAuth();
-  const canInput = hasRole(['admin', 'guru']);
+  const { user, hasCapability, teachingAssignments } = useAuth();
+  const isAdmin = user?.role === 'admin';
+  const canInput = hasCapability('canInputGrades');
+  const canSupervise = hasCapability('canSuperviseClasses');
+  const hasScopedAssignments = !isAdmin && teachingAssignments.length > 0;
+  const restrictClassList = hasScopedAssignments && !canSupervise;
   const queryClient = useQueryClient();
 
   const [selectedClass, setSelectedClass] = useState('');
@@ -47,6 +53,39 @@ export default function MobileNilaiPage() {
     enabled: Boolean(selectedStudent?.id),
   });
 
+  /* Map className -> list of assigned subjects for this teacher */
+  const subjectsByClass = useMemo(() => {
+    const map = new Map();
+    for (const a of teachingAssignments) {
+      const clsKey = String(a.kelasName || '').trim().toLowerCase();
+      if (!clsKey) continue;
+      if (!map.has(clsKey)) map.set(clsKey, []);
+      map.get(clsKey).push({ id: a.subjectId, name: a.subjectName });
+    }
+    return map;
+  }, [teachingAssignments]);
+
+  /* Visible classes in Step 1 */
+  const visibleClasses = useMemo(() => {
+    if (!restrictClassList) return classes;
+    const assignedIds = new Set(teachingAssignments.map(a => String(a.kelasId)));
+    const assignedNames = new Set(teachingAssignments.map(a => String(a.kelasName || '').trim().toLowerCase()));
+    return classes.filter(c =>
+      assignedIds.has(String(c.id)) || assignedNames.has(String(c.name || '').trim().toLowerCase())
+    );
+  }, [restrictClassList, classes, teachingAssignments]);
+
+  /* Subjects allowed to input for the currently selectedClass */
+  const inputSubjectsForClass = useMemo(() => {
+    if (!hasScopedAssignments) {
+      return subjects.map(s => ({ id: s.id, name: s.nama || s.name }));
+    }
+    const clsKey = String(selectedClass || '').trim().toLowerCase();
+    return subjectsByClass.get(clsKey) || [];
+  }, [hasScopedAssignments, subjects, selectedClass, subjectsByClass]);
+
+  const canInputForSelectedClass = canInput && (!hasScopedAssignments || inputSubjectsForClass.length > 0);
+
   const addMutation = useMutation({
     mutationFn: (payload) => addGrade(payload),
     onSuccess: (res) => {
@@ -75,14 +114,16 @@ export default function MobileNilaiPage() {
   const handleAddGrade = (e) => {
     e.preventDefault();
     const numeric = Number(newScore);
-    const subjectName = newSubject || subjects[0]?.nama || '';
-    if (!subjectName || Number.isNaN(numeric) || numeric < 0 || numeric > 100) {
+    const chosenName = newSubject || inputSubjectsForClass[0]?.name || '';
+    const chosenObj = inputSubjectsForClass.find(s => s.name === chosenName);
+    if (!chosenName || Number.isNaN(numeric) || numeric < 0 || numeric > 100) {
       setToast({ message: 'Pilih mapel dan isi skor 0–100.', type: 'error' });
       return;
     }
     addMutation.mutate({
       studentId: selectedStudent.id,
-      subject: subjectName,
+      subject: chosenName,
+      mapelId: chosenObj?.id || undefined,
       type: newType,
       score: numeric,
       semester: 1,
@@ -129,11 +170,11 @@ export default function MobileNilaiPage() {
               {selectedStudent.class} · NIS: {selectedStudent.nis || '-'}
             </p>
           </div>
-          {canInput && (
+          {canInputForSelectedClass && (
             <button
               type="button"
               onClick={() => {
-                setNewSubject(subjects[0]?.nama || '');
+                setNewSubject(inputSubjectsForClass[0]?.name || '');
                 setShowAddForm(v => !v);
               }}
               style={{
@@ -153,8 +194,8 @@ export default function MobileNilaiPage() {
           )}
         </div>
 
-        {/* Inline Quick Input Form for Teachers */}
-        {canInput && showAddForm && (
+        {/* Inline Quick Input Form for Scoped Teachers */}
+        {canInputForSelectedClass && showAddForm && (
           <form
             onSubmit={handleAddGrade}
             style={{
@@ -175,7 +216,9 @@ export default function MobileNilaiPage() {
               style={{ minHeight: '44px', padding: '0 12px', borderRadius: '10px', border: '1px solid #CBD5E1', fontSize: '14px', background: '#FFF' }}
             >
               <option value="">Pilih Mata Pelajaran</option>
-              {subjects.map(s => <option key={s.id} value={s.nama || s.name}>{s.nama || s.name}</option>)}
+              {inputSubjectsForClass.map(s => (
+                <option key={s.id || s.name} value={s.name}>{s.name}</option>
+              ))}
             </select>
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px' }}>
               <select
@@ -282,12 +325,18 @@ export default function MobileNilaiPage() {
   }
 
   if (step === 2) {
+    const classSubjects = subjectsByClass.get(String(selectedClass || '').trim().toLowerCase()) || [];
     return (
       <div style={{ padding: '12px 16px 24px' }}>
         <button type="button" onClick={() => setStep(1)} style={backBtnStyle}>
           ← Pilih Kelas Lain
         </button>
-        <h2 style={{ fontSize: '18px', fontWeight: 800, color: '#0F172A', margin: '0 0 14px' }}>Siswa — {selectedClass}</h2>
+        <h2 style={{ fontSize: '18px', fontWeight: 800, color: '#0F172A', margin: '0 0 4px' }}>Siswa — {selectedClass}</h2>
+        {classSubjects.length > 0 && (
+          <p style={{ fontSize: '12px', color: '#4F46E5', fontWeight: 600, margin: '0 0 12px' }}>
+            Mapel Ampu: {classSubjects.map(s => s.name).join(', ')}
+          </p>
+        )}
         {loadingStudents ? (
           <div style={{ textAlign: 'center', padding: '32px', color: '#64748B', fontSize: '14px' }}>Memuat daftar siswa...</div>
         ) : (
@@ -344,32 +393,48 @@ export default function MobileNilaiPage() {
   return (
     <div style={{ padding: '16px' }}>
       <h2 style={{ fontSize: '20px', fontWeight: 800, color: '#0F172A', margin: '0 0 4px' }}>Nilai Siswa</h2>
-      <p style={{ fontSize: '13px', color: '#64748B', margin: '0 0 18px' }}>Pilih kelas untuk melihat atau menginput nilai</p>
+      <p style={{ fontSize: '13px', color: '#64748B', margin: '0 0 18px' }}>
+        {restrictClassList
+          ? 'Menampilkan kelas yang sesuai penugasan mengajar Anda'
+          : 'Pilih kelas untuk melihat atau menginput nilai'}
+      </p>
       {loadingClasses ? (
         <div style={{ textAlign: 'center', padding: '32px', color: '#64748B', fontSize: '14px' }}>Memuat daftar kelas...</div>
+      ) : visibleClasses.length === 0 ? (
+        <div style={{ textAlign: 'center', padding: '32px 16px', background: '#FFFFFF', borderRadius: '14px', border: '1px solid #E2E8F0', color: '#64748B', fontSize: '13px' }}>
+          Belum ada kelas penugasan mengajar untuk akun Anda. Hubungi admin sekolah.
+        </div>
       ) : (
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: '10px' }}>
-          {classes.map(cls => (
-            <button
-              key={cls.id}
-              type="button"
-              onClick={() => handleSelectClass(cls.name)}
-              style={{
-                minHeight: '84px',
-                padding: '16px 12px',
-                borderRadius: '14px',
-                textAlign: 'left',
-                background: '#FFFFFF',
-                border: '1px solid #E2E8F0',
-                cursor: 'pointer',
-              }}
-            >
-              <p style={{ fontSize: '15px', fontWeight: 800, color: '#0F172A', margin: '0 0 4px' }}>{cls.name}</p>
-              <p style={{ fontSize: '12px', color: '#64748B', margin: 0, fontVariantNumeric: 'tabular-nums' }}>
-                {cls.totalStudents ?? 0} siswa · {cls.major || 'Umum'}
-              </p>
-            </button>
-          ))}
+          {visibleClasses.map(cls => {
+            const assignedSubs = subjectsByClass.get(String(cls.name || '').trim().toLowerCase()) || [];
+            return (
+              <button
+                key={cls.id}
+                type="button"
+                onClick={() => handleSelectClass(cls.name)}
+                style={{
+                  minHeight: '88px',
+                  padding: '14px 12px',
+                  borderRadius: '14px',
+                  textAlign: 'left',
+                  background: '#FFFFFF',
+                  border: '1px solid #E2E8F0',
+                  cursor: 'pointer',
+                }}
+              >
+                <p style={{ fontSize: '15px', fontWeight: 800, color: '#0F172A', margin: '0 0 4px' }}>{cls.name}</p>
+                <p style={{ fontSize: '12px', color: '#64748B', margin: 0, fontVariantNumeric: 'tabular-nums' }}>
+                  {cls.totalStudents ?? 0} siswa · {cls.major || 'Umum'}
+                </p>
+                {assignedSubs.length > 0 && (
+                  <p style={{ fontSize: '11px', fontWeight: 600, color: '#4F46E5', margin: '4px 0 0', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                    {assignedSubs.map(s => s.name).join(', ')}
+                  </p>
+                )}
+              </button>
+            );
+          })}
         </div>
       )}
     </div>

@@ -1,6 +1,7 @@
 /* ============================================================
-   MobileHomePage.jsx — Beranda Mobile PWA Guru/Staff/Kepsek
-   Tersinkronisasi dengan Master Sesi, Jadwal, dan Absensi API.
+   MobileHomePage.jsx — Beranda Mobile PWA Terpadu (Multi-Role)
+   Menggabungkan ringkasan & menu seluruh peran aktif guru
+   (Kepsek, Piket, Wali Kelas, Guru Mapel) di satu beranda.
    ============================================================ */
 
 import { useState, useEffect, useMemo } from 'react';
@@ -15,7 +16,7 @@ import {
   setCachedAttendance,
   getJakartaToday,
 } from '../../services/api';
-import { DAYS } from '../../config/constants';
+import { DAYS, FUNCTIONAL_ROLE_META } from '../../config/constants';
 import NewsSlider from '../../components/mobile/NewsSlider';
 import FeatureGrid from '../../components/mobile/FeatureGrid';
 
@@ -50,12 +51,23 @@ function parseMinutes(hhmm, fallbackMinutes) {
 }
 
 export default function MobileHomePage() {
-  const { user } = useAuth();
+  const {
+    user,
+    functionalRoles,
+    homeroomClasses,
+    teachingAssignments,
+    hasCapability,
+  } = useAuth();
   const navigate = useNavigate();
   const now = new Date();
   const today = getJakartaToday();
   const todayName = DAYS[now.getDay() - 1] || '';
   const nowMinutes = now.getHours() * 60 + now.getMinutes();
+
+  const canSupervise = hasCapability('canSuperviseClasses');
+  const canTeach = hasCapability('canTeachSubjects');
+  const canHomeroom = hasCapability('canMonitorHomeroom') && homeroomClasses.length > 0;
+  const canPiket = hasCapability('canInputPiket');
 
   const [absenRecord, setAbsenRecord] = useState(() => getCachedAttendance(user?.name, today));
 
@@ -90,7 +102,7 @@ export default function MobileHomePage() {
   const { data: todaySchedules = [] } = useQuery({
     queryKey: ['mobile-schedule-today', todayName],
     queryFn: () => getSchedule(todayName),
-    enabled: Boolean(todayName),
+    enabled: Boolean(todayName) && canTeach,
     staleTime: 60 * 1000,
   });
 
@@ -103,7 +115,11 @@ export default function MobileHomePage() {
   const nextClass = useMemo(() => {
     if (!user?.name || todaySchedules.length === 0) return null;
     const mySchedules = todaySchedules
-      .filter(s => (user.teacherId && s.teacherId === user.teacherId) || s.teacher === user.name)
+      .filter(s => {
+        if (user.teacherId && s.teacherId && String(s.teacherId) === String(user.teacherId)) return true;
+        if (s.teacher === user.name) return true;
+        return false;
+      })
       .sort((a, b) => (a.jamKe || 0) - (b.jamKe || 0));
 
     if (mySchedules.length === 0) return null;
@@ -127,6 +143,15 @@ export default function MobileHomePage() {
     return { ...withTime[withTime.length - 1], status: 'done' };
   }, [todaySchedules, timeSlots, user?.name, user?.teacherId, nowMinutes]);
 
+  const activeRolesSubtitle = useMemo(() => {
+    if (functionalRoles.length > 0) {
+      return functionalRoles
+        .map(r => FUNCTIONAL_ROLE_META[r]?.shortLabel || r)
+        .join(' · ');
+    }
+    return getRoleLabel(user?.role);
+  }, [functionalRoles, user?.role]);
+
   const absenStatus = absenRecord
     ? { label: 'Sudah Absen', sub: `Masuk ${absenRecord.timeIn || '--:--'}`, color: '#059669', border: '#A7F3D0', bg: '#ECFDF5' }
     : { label: 'Belum Absen', sub: 'Ketuk untuk absen GPS', color: '#B45309', border: '#FDE68A', bg: '#FFFBEB' };
@@ -137,9 +162,84 @@ export default function MobileHomePage() {
     done: { text: 'Selesai Hari Ini', color: '#64748B' },
   };
 
+  /* Build unified role-aware status cards (max 4, balanced 2-col grid) */
+  const quickCards = useMemo(() => {
+    const cards = [
+      {
+        key: 'gps',
+        eyebrow: 'ABSENSI GPS',
+        title: absenStatus.label,
+        sub: absenStatus.sub,
+        titleColor: absenStatus.color,
+        bg: absenStatus.bg,
+        border: absenStatus.border,
+        path: '/app/absen-gps',
+      },
+    ];
+
+    if (canSupervise) {
+      cards.push({
+        key: 'kepsek',
+        eyebrow: 'PENGAWAS KELAS',
+        title: 'Pantau Live',
+        sub: 'Cek guru, mapel & kelas',
+        titleColor: '#B45309',
+        bg: '#FFFBEB',
+        border: '#FDE68A',
+        path: '/app/monitoring-kelas',
+      });
+    }
+
+    if (canTeach) {
+      cards.push({
+        key: 'mapel',
+        eyebrow: 'JAM MENGAJAR',
+        title: nextClass ? `${nextClass.class} · ${nextClass.timeLabel}` : 'Absen Mapel',
+        sub: nextClass
+          ? nextClass.subject
+          : (teachingAssignments.length > 0
+            ? `${teachingAssignments.length} kelas ampu aktif`
+            : 'Tidak ada jadwal hari ini'),
+        titleColor: '#0F172A',
+        subColor: nextClass ? classStatusLabel[nextClass.status]?.color : '#64748B',
+        bg: '#FFFFFF',
+        border: '#E2E8F0',
+        path: nextClass ? '/app/absen-mapel' : '/app/jadwal',
+      });
+    }
+
+    if (canHomeroom) {
+      cards.push({
+        key: 'wali',
+        eyebrow: 'WALI KELAS',
+        title: homeroomClasses.map(c => c.name).slice(0, 2).join(', '),
+        sub: 'Pantau piket & mapel siswa',
+        titleColor: '#059669',
+        bg: '#ECFDF5',
+        border: '#A7F3D0',
+        path: '/app/wali-kelas',
+      });
+    }
+
+    if (canPiket && cards.length < 4) {
+      cards.push({
+        key: 'piket',
+        eyebrow: 'GURU PIKET',
+        title: 'Absen Piket',
+        sub: 'Input kehadiran pagi/sore',
+        titleColor: '#0284C7',
+        bg: '#F0F9FF',
+        border: '#BAE6FD',
+        path: '/app/absen-piket',
+      });
+    }
+
+    return cards.slice(0, 4);
+  }, [absenStatus, canSupervise, canTeach, canHomeroom, canPiket, nextClass, teachingAssignments.length, homeroomClasses]);
+
   return (
     <div style={{ paddingTop: '8px', paddingBottom: '20px', animation: 'fadeInUp 0.25s ease' }}>
-      {/* Profil Ringkas */}
+      {/* Profil Ringkas & Daftar Role Aktif */}
       <div style={{
         margin: '0 16px 14px',
         padding: '14px 16px',
@@ -170,7 +270,7 @@ export default function MobileHomePage() {
 
         <div style={{ flex: 1, minWidth: 0 }}>
           <div style={{ fontSize: '11px', color: '#64748B' }}>
-            {getGreeting()} · {getRoleLabel(user?.role)}
+            {getGreeting()}
           </div>
           <div style={{
             fontSize: '15px',
@@ -182,6 +282,17 @@ export default function MobileHomePage() {
             textOverflow: 'ellipsis',
           }}>
             {user?.name?.split(',')[0] || 'Pengguna'}
+          </div>
+          <div style={{
+            fontSize: '11px',
+            fontWeight: 600,
+            color: '#2563EB',
+            marginTop: '2px',
+            whiteSpace: 'nowrap',
+            overflow: 'hidden',
+            textOverflow: 'ellipsis',
+          }}>
+            {activeRolesSubtitle}
           </div>
         </div>
 
@@ -203,79 +314,53 @@ export default function MobileHomePage() {
         <NewsSlider />
       </div>
 
-      {/* Status Absen + Jam Mengajar (Interactive >= 44px touch targets) */}
-      <div style={{ margin: '0 16px 16px', display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
-        <button
-          type="button"
-          onClick={() => navigate('/app/absen-gps')}
-          style={{
-            textAlign: 'left',
-            minHeight: '84px',
-            padding: '12px 14px',
-            borderRadius: '14px',
-            background: absenStatus.bg,
-            border: `1px solid ${absenStatus.border}`,
-            cursor: 'pointer',
-          }}
-        >
-          <div style={{ fontSize: '10px', color: '#64748B', fontWeight: 700, letterSpacing: '0.04em', marginBottom: '4px' }}>
-            ABSENSI GPS
-          </div>
-          <div style={{ fontSize: '13px', fontWeight: 800, color: absenStatus.color }}>
-            {absenStatus.label}
-          </div>
-          <div style={{ fontSize: '11px', color: '#475569', marginTop: '2px', fontVariantNumeric: 'tabular-nums' }}>
-            {absenStatus.sub}
-          </div>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => navigate('/app/jadwal')}
-          style={{
-            textAlign: 'left',
-            minHeight: '84px',
-            padding: '12px 14px',
-            borderRadius: '14px',
-            background: '#FFFFFF',
-            border: '1px solid #E2E8F0',
-            cursor: 'pointer',
-          }}
-        >
-          <div style={{ fontSize: '10px', color: '#64748B', fontWeight: 700, letterSpacing: '0.04em', marginBottom: '4px' }}>
-            JAM MENGAJAR
-          </div>
-          {nextClass ? (
-            <>
-              <div style={{ fontSize: '13px', fontWeight: 800, color: '#0F172A', fontVariantNumeric: 'tabular-nums' }}>
-                {nextClass.class} · {nextClass.timeLabel}
-              </div>
-              <div style={{
-                fontSize: '11px',
-                marginTop: '2px',
-                color: classStatusLabel[nextClass.status]?.color || '#64748B',
-                fontWeight: 600,
-                whiteSpace: 'nowrap',
-                overflow: 'hidden',
-                textOverflow: 'ellipsis',
-              }}>
-                {nextClass.subject}
-              </div>
-            </>
-          ) : (
-            <>
-              <div style={{ fontSize: '13px', fontWeight: 700, color: '#475569' }}>
-                Tidak ada jadwal
-              </div>
-              <div style={{ fontSize: '11px', color: '#94A3B8', marginTop: '2px' }}>
-                Ketuk lihat jadwal mingguan
-              </div>
-            </>
-          )}
-        </button>
+      {/* Kartu Ringkasan Role Aktif Terpadu (Interactive >= 44px touch targets) */}
+      <div style={{ margin: '0 16px 16px', display: 'grid', gridTemplateColumns: quickCards.length === 1 ? '1fr' : '1fr 1fr', gap: '10px' }}>
+        {quickCards.map(card => (
+          <button
+            key={card.key}
+            type="button"
+            onClick={() => navigate(card.path)}
+            style={{
+              textAlign: 'left',
+              minHeight: '84px',
+              padding: '12px 14px',
+              borderRadius: '14px',
+              background: card.bg,
+              border: `1px solid ${card.border}`,
+              cursor: 'pointer',
+            }}
+          >
+            <div style={{ fontSize: '10px', color: '#64748B', fontWeight: 700, letterSpacing: '0.04em', marginBottom: '4px' }}>
+              {card.eyebrow}
+            </div>
+            <div style={{
+              fontSize: '13px',
+              fontWeight: 800,
+              color: card.titleColor,
+              fontVariantNumeric: 'tabular-nums',
+              whiteSpace: 'nowrap',
+              overflow: 'hidden',
+              textOverflow: 'ellipsis',
+            }}>
+              {card.title}
+            </div>
+            <div style={{
+              fontSize: '11px',
+              color: card.subColor || '#475569',
+              marginTop: '2px',
+              fontWeight: card.subColor ? 600 : 400,
+              whiteSpace: 'nowrap',
+              overflow: 'hidden',
+              textOverflow: 'ellipsis',
+            }}>
+              {card.sub}
+            </div>
+          </button>
+        ))}
       </div>
 
-      {/* Grid Fitur */}
+      {/* Grid Fitur Terpadu */}
       <FeatureGrid />
 
       <style>{`

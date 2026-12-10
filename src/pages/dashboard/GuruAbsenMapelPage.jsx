@@ -1,6 +1,21 @@
-import { useState, useEffect } from 'react';
+/* ============================================================
+   GuruAbsenMapelPage.jsx — Input Absen Mata Pelajaran (Desktop)
+   Tersinkronisasi dengan Penugasan Mengajar (Mapel + Kelas) guru.
+   ============================================================ */
+
+import { useState, useEffect, useMemo } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { getStudents, getClasses, saveSubjectAttendance, getMasterTimeSlots, getSchedule, getAcademicCalendarByDate } from '../../services/api';
+import {
+  getStudents,
+  getClasses,
+  getSubjects,
+  saveSubjectAttendance,
+  getMasterTimeSlots,
+  getSchedule,
+  getAcademicCalendarByDate,
+  getJakartaToday,
+} from '../../services/api';
+import { useAuth } from '../../hooks/useAuth';
 import { invalidateAttendanceQueries } from '../../hooks/useRealtimeSync';
 import Card from '../../components/ui/Card';
 import Table from '../../components/ui/Table';
@@ -9,69 +24,132 @@ import Toast from '../../components/ui/Toast';
 import LoadingSpinner from '../../components/ui/LoadingSpinner';
 
 export default function GuruAbsenMapelPage() {
+  const { user, teachingAssignments } = useAuth();
   const queryClient = useQueryClient();
-  const [classes, setClasses] = useState([]);
+  const isAdmin = user?.role === 'admin';
+  const hasScopedAssignments = !isAdmin && teachingAssignments.length > 0;
+
+  const [allClasses, setAllClasses] = useState([]);
+  const [allSubjects, setAllSubjects] = useState([]);
   const [students, setStudents] = useState([]);
-  
+
   const [selectedClass, setSelectedClass] = useState('');
-  const [selectedDate, setSelectedDate] = useState(new Date().toISOString().split('T')[0]);
-  const [selectedSubject, setSelectedSubject] = useState('Matematika');
+  const [selectedDate, setSelectedDate] = useState(getJakartaToday);
+  const [selectedSubject, setSelectedSubject] = useState('');
   const [selectedJamKe, setSelectedJamKe] = useState(1);
-  
+
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [toast, setToast] = useState(null);
-  
-  const subjects = ['Matematika', 'Pemrograman Web', 'Jaringan Komputer', 'Bahasa Indonesia', 'Bahasa Inggris', 'PAI', 'PBO', 'Basis Data'];
-  const [jamKeOptions, setJamKeOptions] = useState([]);
+
+  const [jamKeOptions, setJamKeOptions] = useState([1, 2, 3, 4, 5, 6, 7, 8]);
   const [autoLocked, setAutoLocked] = useState(false);
   const [calendarEvent, setCalendarEvent] = useState(null);
-
-  // State untuk menyimpan absensi sementara sebelum disave
-  // Format: { [studentId]: 'hadir' | 'izin' | 'sakit' | 'alpha' }
   const [attendanceInput, setAttendanceInput] = useState({});
 
-  useEffect(() => {
-    async function loadInitialData() {
-      const classesData = await getClasses();
-      setClasses(classesData);
-      
-      const timeSlots = await getMasterTimeSlots();
-      setJamKeOptions(timeSlots.filter(t => t.jamKe).map(t => t.jamKe));
+  /* Available subjects strictly scoped to teachingAssignments for non-admin teachers */
+  const availableSubjects = useMemo(() => {
+    if (!hasScopedAssignments) {
+      return allSubjects.map(s => ({ id: s.id, name: s.nama || s.name }));
+    }
+    const map = new Map();
+    for (const a of teachingAssignments) {
+      const subObj = allSubjects.find(s => String(s.id) === String(a.subjectId));
+      const name = a.subjectName || subObj?.nama || subObj?.name;
+      if (name && !map.has(String(a.subjectId))) {
+        map.set(String(a.subjectId), { id: a.subjectId, name });
+      }
+    }
+    return Array.from(map.values());
+  }, [hasScopedAssignments, teachingAssignments, allSubjects]);
 
-      // Auto-Select Logic
+  /* Available classes reactively filtered by selectedSubject when teacher has scoped assignments */
+  const availableClasses = useMemo(() => {
+    if (!hasScopedAssignments) return allClasses;
+    const subNorm = String(selectedSubject || '').trim().toLowerCase();
+    const matchingAssignments = subNorm
+      ? teachingAssignments.filter(a => String(a.subjectName || '').trim().toLowerCase() === subNorm)
+      : teachingAssignments;
+
+    const allowedIds = new Set(matchingAssignments.map(a => String(a.kelasId)));
+    const allowedNames = new Set(matchingAssignments.map(a => String(a.kelasName || '').trim().toLowerCase()));
+    const filtered = allClasses.filter(c =>
+      allowedIds.has(String(c.id)) || allowedNames.has(String(c.name || '').trim().toLowerCase())
+    );
+    if (filtered.length > 0) return filtered;
+    return matchingAssignments.map(a => ({ id: a.kelasId, name: a.kelasName }));
+  }, [hasScopedAssignments, teachingAssignments, allClasses, selectedSubject]);
+
+  useEffect(() => {
+    let active = true;
+    async function loadInitialData() {
+      const [classesData, subjectsData, timeSlots] = await Promise.all([
+        getClasses(),
+        getSubjects(),
+        getMasterTimeSlots(),
+      ]);
+      if (!active) return;
+
+      const clsList = Array.isArray(classesData) ? classesData : [];
+      const subList = Array.isArray(subjectsData) ? subjectsData : [];
+      const slotList = Array.isArray(timeSlots) ? timeSlots : [];
+
+      setAllClasses(clsList);
+      setAllSubjects(subList);
+      const jams = slotList.filter(t => t.jamKe).map(t => Number(t.jamKe));
+      if (jams.length > 0) setJamKeOptions(jams);
+
+      // Auto-select from today's schedule matching current teacher
       const now = new Date();
       const days = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'];
       const today = days[now.getDay()] || 'Senin';
       const schedules = await getSchedule(today);
-      
+      if (!active) return;
+
       const currentTimeStr = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
-      
-      const activeSlot = timeSlots.find(slot => slot.jamKe && currentTimeStr >= slot.start && currentTimeStr <= slot.end);
-      
-      if (activeSlot) {
-        // Find if this teacher has a class right now
-        // In reality we filter by user.name/id. Here we just take the first matching jamKe schedule to demo.
-        const myClass = schedules.find(s => s.jamKe === activeSlot.jamKe);
-        if (myClass) {
-          setSelectedJamKe(activeSlot.jamKe);
-          setSelectedClass(myClass.class);
-          setSelectedSubject(myClass.subject);
-          setAutoLocked(true); // Tanda bahwa ini adalah hasil auto-detect
-        } else if (classesData.length > 0) {
-          setSelectedClass(classesData[0].name);
-        }
-      } else if (classesData.length > 0) {
-        setSelectedClass(classesData[0].name);
+      const activeSlot = slotList.find(slot => slot.jamKe && currentTimeStr >= slot.start && currentTimeStr <= slot.end);
+
+      const mySchedule = (Array.isArray(schedules) ? schedules : []).find(s => {
+        const matchTime = activeSlot ? Number(s.jamKe) === Number(activeSlot.jamKe) : true;
+        if (!matchTime) return false;
+        if (isAdmin) return true;
+        return (user?.teacherId && String(s.teacherId) === String(user.teacherId))
+          || (user?.name && s.teacher === user.name);
+      });
+
+      if (mySchedule && activeSlot) {
+        setSelectedJamKe(Number(activeSlot.jamKe));
+        setSelectedSubject(mySchedule.subject);
+        setSelectedClass(mySchedule.class);
+        setAutoLocked(true);
+      } else if (hasScopedAssignments && teachingAssignments[0]) {
+        setSelectedSubject(teachingAssignments[0].subjectName || '');
+        setSelectedClass(teachingAssignments[0].kelasName || '');
+      } else {
+        if (subList[0]) setSelectedSubject(subList[0].nama || subList[0].name || '');
+        if (clsList[0]) setSelectedClass(clsList[0].name || '');
       }
     }
     loadInitialData();
-  }, []);
+    return () => { active = false; };
+  }, [isAdmin, hasScopedAssignments, teachingAssignments, user?.teacherId, user?.name]);
+
+  /* Keep selectedClass valid when selectedSubject changes for scoped teachers */
+  useEffect(() => {
+    if (!hasScopedAssignments || availableClasses.length === 0) return;
+    const exists = availableClasses.some(c => c.name === selectedClass);
+    if (!exists) {
+      setSelectedClass(availableClasses[0].name);
+    }
+  }, [hasScopedAssignments, availableClasses, selectedClass]);
 
   useEffect(() => {
+    let active = true;
     async function checkCalendarAndLoadStudents() {
       setLoading(true);
       const event = await getAcademicCalendarByDate(selectedDate);
+      if (!active) return;
+
       let isBlocked = false;
       if (event) {
         if (event.isFullDay || (selectedJamKe >= event.jamMulai && selectedJamKe <= event.jamSelesai)) {
@@ -85,19 +163,20 @@ export default function GuruAbsenMapelPage() {
       }
 
       if (selectedClass && !isBlocked) {
-        getStudents(selectedClass).then(data => {
-          setStudents(data);
-          const initial = {};
-          data.forEach(s => { initial[s.id] = 'hadir'; });
-          setAttendanceInput(initial);
-          setLoading(false);
-        });
+        const data = await getStudents(selectedClass);
+        if (!active) return;
+        const list = Array.isArray(data) ? data : [];
+        setStudents(list);
+        const initial = {};
+        list.forEach(s => { initial[s.id] = 'hadir'; });
+        setAttendanceInput(initial);
       } else {
         setStudents([]);
-        setLoading(false);
       }
+      setLoading(false);
     }
     checkCalendarAndLoadStudents();
+    return () => { active = false; };
   }, [selectedClass, selectedDate, selectedSubject, selectedJamKe]);
 
   const handleStatusChange = (studentId, status) => {
@@ -105,16 +184,26 @@ export default function GuruAbsenMapelPage() {
   };
 
   const handleSave = async () => {
+    if (!selectedClass || !selectedSubject || students.length === 0) {
+      setToast({ type: 'error', message: 'Pilih mata pelajaran dan kelas yang valid terlebih dahulu.' });
+      return;
+    }
     setSubmitting(true);
-    // Format the payload for saveSubjectAttendance
+
+    const subjectObj = availableSubjects.find(s => s.name === selectedSubject);
+    const classObj = availableClasses.find(c => c.name === selectedClass);
+
     const records = students.map(s => ({
       studentId: s.id,
       studentName: s.name,
       class: selectedClass,
+      kelasId: classObj?.id || undefined,
       date: selectedDate,
       subject: selectedSubject,
+      mapelId: subjectObj?.id || undefined,
       jamKe: selectedJamKe,
-      status: attendanceInput[s.id]
+      status: attendanceInput[s.id] || 'hadir',
+      guruId: user?.teacherId || user?.id,
     }));
 
     const res = await saveSubjectAttendance(records);
@@ -124,7 +213,7 @@ export default function GuruAbsenMapelPage() {
       invalidateAttendanceQueries(queryClient);
       setToast({ type: 'success', message: 'Absensi Mata Pelajaran berhasil disimpan!' });
     } else {
-      setToast({ type: 'error', message: 'Gagal menyimpan absensi mapel.' });
+      setToast({ type: 'error', message: res.error || 'Gagal menyimpan absensi mapel.' });
     }
   };
 
@@ -134,24 +223,24 @@ export default function GuruAbsenMapelPage() {
       hadir: { bg: '#10B981', color: '#fff' },
       izin: { bg: '#3B82F6', color: '#fff' },
       sakit: { bg: '#F59E0B', color: '#fff' },
-      alpha: { bg: '#EF4444', color: '#fff' }
+      alpha: { bg: '#EF4444', color: '#fff' },
     };
-    
+
     return (
       <button
+        type="button"
         onClick={onClick}
         style={{
-          padding: '4px 10px',
-          borderRadius: '4px',
+          padding: '5px 10px',
+          borderRadius: '6px',
           fontSize: '12px',
-          fontWeight: isSelected ? 'bold' : 'normal',
+          fontWeight: isSelected ? 700 : 500,
           border: '1px solid',
           borderColor: isSelected ? colors[status].bg : 'var(--color-border)',
           background: isSelected ? colors[status].bg : 'transparent',
           color: isSelected ? colors[status].color : 'var(--color-text)',
           cursor: 'pointer',
-          transition: 'all 0.2s',
-          opacity: isSelected ? 1 : 0.6
+          opacity: isSelected ? 1 : 0.65,
         }}
       >
         {status.toUpperCase()}
@@ -162,7 +251,7 @@ export default function GuruAbsenMapelPage() {
   const columns = [
     { key: 'no', label: 'No', width: '50px', render: (_, __, i) => i + 1 },
     { key: 'name', label: 'Nama Siswa', cellStyle: { fontWeight: 'var(--font-weight-medium)' } },
-    { key: 'nis', label: 'NIS / NISN', render: (val, row) => `${row.nis} / ${row.nisn}`, width: '150px' },
+    { key: 'nis', label: 'NIS / NISN', render: (val, row) => `${row.nis || '-'} / ${row.nisn || '-'}`, width: '160px' },
     {
       key: 'input',
       label: 'Input Kehadiran',
@@ -178,8 +267,8 @@ export default function GuruAbsenMapelPage() {
             />
           ))}
         </div>
-      )
-    }
+      ),
+    },
   ];
 
   return (
@@ -191,76 +280,82 @@ export default function GuruAbsenMapelPage() {
           <h1 style={{ fontSize: 'var(--font-size-2xl)', fontWeight: 'var(--font-weight-extrabold)' }}>
             Input Absen Mata Pelajaran
           </h1>
-          <p style={{ color: 'var(--color-text-secondary)', marginTop: '4px' }}>
-            Input presensi siswa per jam pelajaran pada kelas yang diajar.
+          <p style={{ color: 'var(--color-text-secondary)', marginTop: '4px', fontSize: 'var(--font-size-sm)' }}>
+            {hasScopedAssignments
+              ? `Menampilkan khusus ${teachingAssignments.length} pasangan Mata Pelajaran & Kelas yang Anda ampu.`
+              : 'Input presensi siswa per jam pelajaran pada kelas yang diajar.'}
           </p>
           {autoLocked && !calendarEvent && (
-            <div style={{ display: 'inline-block', marginTop: '8px', padding: '4px 10px', background: '#ECFDF5', color: '#059669', fontSize: '11px', borderRadius: '4px', fontWeight: 'bold' }}>
-              ✨ Kelas terdeteksi otomatis dari Jadwal
+            <div style={{ display: 'inline-block', marginTop: '8px', padding: '4px 10px', background: '#ECFDF5', color: '#059669', fontSize: '11px', borderRadius: '6px', fontWeight: 700 }}>
+              Kelas terdeteksi otomatis dari Jadwal saat ini
             </div>
           )}
           {calendarEvent && (
-            <div style={{ display: 'inline-block', marginTop: '8px', padding: '6px 12px', background: '#FEF2F2', color: '#DC2626', fontSize: '12px', borderRadius: '4px', border: '1px solid #FCA5A5', fontWeight: 'bold' }}>
-              ⚠️ Agenda: {calendarEvent.judul} ({calendarEvent.keterangan}). Anda tidak perlu mengisi absensi.
+            <div style={{ display: 'inline-block', marginTop: '8px', padding: '6px 12px', background: '#FEF2F2', color: '#DC2626', fontSize: '12px', borderRadius: '6px', border: '1px solid #FCA5A5', fontWeight: 700 }}>
+              Agenda: {calendarEvent.judul} ({calendarEvent.keterangan}). Anda tidak perlu mengisi absensi.
             </div>
           )}
         </div>
-        <Button onClick={handleSave} loading={submitting} disabled={!!calendarEvent}>
-          💾 Simpan Absensi
+        <Button onClick={handleSave} loading={submitting} disabled={!!calendarEvent || students.length === 0}>
+          Simpan Absensi
         </Button>
       </div>
 
       <Card style={{ marginBottom: 'var(--space-6)', border: autoLocked ? '1px solid #10B981' : '1px solid var(--color-border)' }}>
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))', gap: 'var(--space-4)', alignItems: 'flex-end' }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))', gap: 'var(--space-4)', alignItems: 'flex-end' }}>
           <div>
-            <label style={{ display: 'block', fontSize: '12px', fontWeight: 'bold', marginBottom: '4px' }}>Kelas</label>
+            <label style={{ display: 'block', fontSize: '12px', fontWeight: 700, marginBottom: '4px' }}>Mata Pelajaran</label>
+            <select
+              value={selectedSubject}
+              onChange={(e) => { setSelectedSubject(e.target.value); setAutoLocked(false); }}
+              style={{
+                width: '100%', padding: '8px 12px', borderRadius: 'var(--radius-md)',
+                border: '1px solid var(--color-border)', background: 'var(--color-surface)',
+              }}
+            >
+              {availableSubjects.map(s => (
+                <option key={s.id || s.name} value={s.name}>{s.name}</option>
+              ))}
+            </select>
+          </div>
+          <div>
+            <label style={{ display: 'block', fontSize: '12px', fontWeight: 700, marginBottom: '4px' }}>Kelas</label>
             <select
               value={selectedClass}
               onChange={(e) => { setSelectedClass(e.target.value); setAutoLocked(false); }}
               style={{
                 width: '100%', padding: '8px 12px', borderRadius: 'var(--radius-md)',
-                border: '1px solid var(--color-border)', background: 'var(--color-surface)'
+                border: '1px solid var(--color-border)', background: 'var(--color-surface)',
               }}
             >
-              {classes.map(c => <option key={c.id} value={c.name}>{c.name}</option>)}
+              {availableClasses.map(c => (
+                <option key={c.id || c.name} value={c.name}>{c.name}</option>
+              ))}
             </select>
           </div>
           <div>
-            <label style={{ display: 'block', fontSize: '12px', fontWeight: 'bold', marginBottom: '4px' }}>Tanggal</label>
+            <label style={{ display: 'block', fontSize: '12px', fontWeight: 700, marginBottom: '4px' }}>Tanggal</label>
             <input
               type="date"
               value={selectedDate}
               onChange={(e) => { setSelectedDate(e.target.value); setAutoLocked(false); }}
               style={{
                 width: '100%', padding: '8px 12px', borderRadius: 'var(--radius-md)',
-                border: '1px solid var(--color-border)', background: 'var(--color-surface)'
+                border: '1px solid var(--color-border)', background: 'var(--color-surface)',
               }}
             />
           </div>
           <div>
-            <label style={{ display: 'block', fontSize: '12px', fontWeight: 'bold', marginBottom: '4px' }}>Mata Pelajaran</label>
-            <select
-              value={selectedSubject}
-              onChange={(e) => { setSelectedSubject(e.target.value); setAutoLocked(false); }}
-              style={{
-                width: '100%', padding: '8px 12px', borderRadius: 'var(--radius-md)',
-                border: '1px solid var(--color-border)', background: 'var(--color-surface)'
-              }}
-            >
-              {subjects.map(s => <option key={s} value={s}>{s}</option>)}
-            </select>
-          </div>
-          <div>
-            <label style={{ display: 'block', fontSize: '12px', fontWeight: 'bold', marginBottom: '4px' }}>Jam Ke-</label>
+            <label style={{ display: 'block', fontSize: '12px', fontWeight: 700, marginBottom: '4px' }}>Jam Ke-</label>
             <select
               value={selectedJamKe}
               onChange={(e) => { setSelectedJamKe(Number(e.target.value)); setAutoLocked(false); }}
               style={{
                 width: '100%', padding: '8px 12px', borderRadius: 'var(--radius-md)',
-                border: '1px solid var(--color-border)', background: 'var(--color-surface)'
+                border: '1px solid var(--color-border)', background: 'var(--color-surface)',
               }}
             >
-              {jamKeOptions.map(j => <option key={j} value={j}>{j}</option>)}
+              {jamKeOptions.map(j => <option key={j} value={j}>Jam ke-{j}</option>)}
             </select>
           </div>
         </div>
@@ -268,12 +363,15 @@ export default function GuruAbsenMapelPage() {
 
       <Card padding="0">
         {loading ? (
-          <LoadingSpinner message="Memuat data..." />
+          <LoadingSpinner message="Memuat data siswa..." />
         ) : calendarEvent ? (
           <div style={{ padding: 'var(--space-8)', textAlign: 'center', color: 'var(--color-text-secondary)' }}>
-            <div style={{ fontSize: '48px', marginBottom: 'var(--space-4)' }}>📅</div>
-            <h3 style={{ fontSize: 'var(--font-size-lg)', fontWeight: 'bold', color: 'var(--color-text)' }}>Jadwal Diliburkan / Dialihkan</h3>
-            <p style={{ marginTop: 'var(--space-2)' }}>Terdapat agenda: <strong>{calendarEvent.judul}</strong>. Tidak ada kelas pada sesi ini.</p>
+            <h3 style={{ fontSize: 'var(--font-size-lg)', fontWeight: 'bold', color: 'var(--color-text)' }}>
+              Jadwal Diliburkan / Dialihkan
+            </h3>
+            <p style={{ marginTop: 'var(--space-2)' }}>
+              Terdapat agenda: <strong>{calendarEvent.judul}</strong>. Tidak ada kelas pada sesi ini.
+            </p>
           </div>
         ) : (
           <Table columns={columns} data={students} emptyMessage="Tidak ada siswa di kelas ini." />

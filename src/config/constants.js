@@ -52,6 +52,60 @@ export const ROLE_LABELS = {
   [USER_ROLES.WALI_MURID]: 'Wali Murid',
 };
 
+/* --- 4 Role Fungsional Inti Akun Guru (Multi-Role) --- */
+export const FUNCTIONAL_ROLES = {
+  KEPSEK: 'kepsek',
+  GURU_PIKET: 'guru_piket',
+  WALI_KELAS: 'wali_kelas',
+  GURU_MAPEL: 'guru_mapel',
+};
+
+export const FUNCTIONAL_ROLE_META = {
+  [FUNCTIONAL_ROLES.KEPSEK]: {
+    key: FUNCTIONAL_ROLES.KEPSEK,
+    label: 'Kepsek / Pengawas Kelas',
+    shortLabel: 'Pengawas Kelas',
+    color: '#D97706',
+    bg: '#FFFBEB',
+    border: '#FDE68A',
+    description: 'Memantau kelas secara live (guru, mapel, jam pelajaran, dan status absen) di Desktop & Mobile.',
+  },
+  [FUNCTIONAL_ROLES.GURU_PIKET]: {
+    key: FUNCTIONAL_ROLES.GURU_PIKET,
+    label: 'Guru Piket',
+    shortLabel: 'Piket',
+    color: '#0284C7',
+    bg: '#F0F9FF',
+    border: '#BAE6FD',
+    description: 'Menginput absensi piket harian siswa (sesi pagi & sore) dan memantau keterlambatan.',
+  },
+  [FUNCTIONAL_ROLES.WALI_KELAS]: {
+    key: FUNCTIONAL_ROLES.WALI_KELAS,
+    label: 'Wali Kelas',
+    shortLabel: 'Wali Kelas',
+    color: '#059669',
+    bg: '#ECFDF5',
+    border: '#A7F3D0',
+    description: 'Memantau kondisi kehadiran siswa kelas binaan (gabungan absen piket & absen mapel). Hanya ditetapkan Admin.',
+  },
+  [FUNCTIONAL_ROLES.GURU_MAPEL]: {
+    key: FUNCTIONAL_ROLES.GURU_MAPEL,
+    label: 'Guru Mapel',
+    shortLabel: 'Guru Mapel',
+    color: '#4F46E5',
+    bg: '#EEF2FF',
+    border: '#C7D2FE',
+    description: 'Menginput absensi mapel dan nilai siswa sesuai pasangan Mata Pelajaran + Kelas yang ditugaskan.',
+  },
+};
+
+export const FUNCTIONAL_ROLE_LIST = [
+  FUNCTIONAL_ROLE_META[FUNCTIONAL_ROLES.KEPSEK],
+  FUNCTIONAL_ROLE_META[FUNCTIONAL_ROLES.GURU_PIKET],
+  FUNCTIONAL_ROLE_META[FUNCTIONAL_ROLES.WALI_KELAS],
+  FUNCTIONAL_ROLE_META[FUNCTIONAL_ROLES.GURU_MAPEL],
+];
+
 /* --- Menu Sidebar Dashboard — GROUPED --- */
 export const DASHBOARD_NAV_ITEMS = [
   /* === MASTER DATA === */
@@ -60,7 +114,7 @@ export const DASHBOARD_NAV_ITEMS = [
     path: '/dashboard/ringkasan',
     icon: 'layout-dashboard',
     group: 'Master Data',
-    roles: [USER_ROLES.ADMIN, USER_ROLES.GURU, USER_ROLES.STAFF, USER_ROLES.WALI_MURID],
+    roles: [USER_ROLES.ADMIN, USER_ROLES.GURU, USER_ROLES.STAFF, USER_ROLES.KEPSEK, USER_ROLES.WALI_MURID],
   },
   {
     label: 'Tahun Ajar',
@@ -88,7 +142,7 @@ export const DASHBOARD_NAV_ITEMS = [
     path: '/dashboard/siswa',
     icon: 'user-graduate',
     group: 'Akademik',
-    roles: [USER_ROLES.ADMIN, USER_ROLES.STAFF, USER_ROLES.GURU],
+    roles: [USER_ROLES.ADMIN, USER_ROLES.STAFF, USER_ROLES.GURU, USER_ROLES.KEPSEK],
   },
   {
     label: 'Data Guru & Tugas',
@@ -102,14 +156,15 @@ export const DASHBOARD_NAV_ITEMS = [
     path: '/dashboard/wali-kelas',
     icon: 'school',
     group: 'Akademik',
-    roles: [USER_ROLES.ADMIN, USER_ROLES.GURU],
+    roles: [USER_ROLES.ADMIN, USER_ROLES.GURU, USER_ROLES.KEPSEK, USER_ROLES.STAFF],
+    requiredCapability: 'canMonitorHomeroom',
   },
   {
     label: 'Lihat Jadwal Mengajar',
     path: '/dashboard/jadwal',
     icon: 'calendar-clock',
     group: 'Akademik',
-    roles: [USER_ROLES.GURU],
+    roles: [USER_ROLES.GURU, USER_ROLES.KEPSEK],
   },
 
   /* === MONITORING === */
@@ -118,35 +173,37 @@ export const DASHBOARD_NAV_ITEMS = [
     path: '/dashboard/absensi',
     icon: 'clipboard-check',
     group: 'Monitoring',
-    roles: [USER_ROLES.ADMIN, USER_ROLES.GURU],
+    roles: [USER_ROLES.ADMIN, USER_ROLES.GURU, USER_ROLES.KEPSEK, USER_ROLES.STAFF],
   },
   {
     label: 'Absensi Guru',
     path: '/dashboard/absensi-guru',
     icon: 'clipboard-list',
     group: 'Monitoring',
-    roles: [USER_ROLES.ADMIN],
+    roles: [USER_ROLES.ADMIN, USER_ROLES.KEPSEK],
+    requiredCapability: 'canSuperviseClasses',
   },
   {
     label: 'Nilai Siswa',
     path: '/dashboard/nilai',
     icon: 'chart-bar',
     group: 'Monitoring',
-    roles: [USER_ROLES.ADMIN, USER_ROLES.GURU, USER_ROLES.WALI_MURID],
+    roles: [USER_ROLES.ADMIN, USER_ROLES.GURU, USER_ROLES.KEPSEK, USER_ROLES.WALI_MURID],
   },
   {
-    label: 'Monitoring Kelas (CCTV)',
+    label: 'Pengawas Kelas Live',
     path: '/dashboard/monitoring-mapel',
     icon: 'layout-dashboard',
     group: 'Monitoring',
-    roles: [USER_ROLES.ADMIN, USER_ROLES.KEPSEK],
+    roles: [USER_ROLES.ADMIN, USER_ROLES.GURU, USER_ROLES.KEPSEK],
+    requiredCapability: 'canSuperviseClasses',
   },
   {
     label: 'Poin Sikap',
     path: '/dashboard/poin-sikap',
     icon: 'star',
     group: 'Monitoring',
-    roles: [USER_ROLES.ADMIN, USER_ROLES.GURU],
+    roles: [USER_ROLES.ADMIN, USER_ROLES.GURU, USER_ROLES.KEPSEK],
   },
 
   /* === GURU TOOLS === */
@@ -155,14 +212,14 @@ export const DASHBOARD_NAV_ITEMS = [
     path: '/dashboard/absen-guru',
     icon: 'map-pin',
     group: 'Guru',
-    roles: [USER_ROLES.GURU, USER_ROLES.STAFF],
+    roles: [USER_ROLES.GURU, USER_ROLES.STAFF, USER_ROLES.KEPSEK],
   },
   {
     label: 'Input Absen Piket',
     path: '/dashboard/guru-absen-piket',
     icon: 'clipboard-list',
     group: 'Guru',
-    roles: [USER_ROLES.GURU, USER_ROLES.ADMIN],
+    roles: [USER_ROLES.GURU, USER_ROLES.ADMIN, USER_ROLES.STAFF, USER_ROLES.KEPSEK],
     requiredCapability: 'canInputPiket',
   },
   {
@@ -170,7 +227,8 @@ export const DASHBOARD_NAV_ITEMS = [
     path: '/dashboard/guru-absen-mapel',
     icon: 'book-open-check',
     group: 'Guru',
-    roles: [USER_ROLES.GURU, USER_ROLES.ADMIN],
+    roles: [USER_ROLES.GURU, USER_ROLES.ADMIN, USER_ROLES.KEPSEK],
+    requiredCapability: 'canTeachSubjects',
   },
 
   /* === PUBLIKASI & PPDB === */

@@ -52,12 +52,120 @@ const REMEMBER_TOKEN_TTL_SECONDS = 60 * 60 * 24 * 30; // 30 days (PWA persistent
 
 const VALID_ROLES = new Set(['admin', 'guru', 'staff', 'kepsek', 'wali_murid']);
 
+export const FUNCTIONAL_ROLES = ['kepsek', 'guru_piket', 'wali_kelas', 'guru_mapel'];
+const VALID_FUNCTIONAL_ROLES = new Set(FUNCTIONAL_ROLES);
+
 export function normalizeRole(role) {
   return typeof role === 'string' ? role.trim().toLowerCase() : '';
 }
 
 export function isValidRole(role) {
   return VALID_ROLES.has(normalizeRole(role));
+}
+
+export function normalizeFunctionalRoles(roles) {
+  if (!Array.isArray(roles)) return [];
+  const seen = new Set();
+  const out = [];
+  for (const r of roles) {
+    const clean = normalizeRole(r);
+    if (VALID_FUNCTIONAL_ROLES.has(clean) && !seen.has(clean)) {
+      seen.add(clean);
+      out.push(clean);
+    }
+  }
+  return out;
+}
+
+export function normalizeTeachingAssignments(list) {
+  if (!Array.isArray(list)) return [];
+  const seen = new Set();
+  const out = [];
+  for (const item of list) {
+    if (!item || typeof item !== 'object') continue;
+    const subjectId = String(item.subjectId || item.mapelId || '').trim();
+    const kelasId = String(item.kelasId || '').trim();
+    if (!subjectId || !kelasId) continue;
+    const key = `${subjectId}::${kelasId}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    const resolvedClassName = item.className || item.kelasName || null;
+    out.push({
+      subjectId,
+      subjectName: item.subjectName || item.subject || item.mapelName || null,
+      kelasId,
+      className: resolvedClassName,
+      kelasName: resolvedClassName,
+    });
+  }
+  return out;
+}
+
+/**
+ * Resolve effective functional roles for a user with seamless backward compatibility
+ * for legacy accounts that haven't been explicitly assigned a multi-role array yet.
+ */
+export function resolveFunctionalRoles(user, homeroomClasses = [], teachingAssignments = []) {
+  const role = normalizeRole(user?.role);
+  if (role === 'admin' || role === 'wali_murid') return [];
+
+  const explicit = normalizeFunctionalRoles(user?.roles);
+  if (explicit.length > 0) {
+    return explicit;
+  }
+
+  // Legacy fallback derivation when multi-role array is empty/unmigrated
+  const derived = new Set();
+  if (role === 'kepsek') {
+    derived.add('kepsek');
+  } else if (role === 'staff') {
+    derived.add('guru_piket');
+  } else if (role === 'guru') {
+    derived.add('guru_mapel');
+    if (user?.isPiket) derived.add('guru_piket');
+    if (Array.isArray(homeroomClasses) && homeroomClasses.length > 0) derived.add('wali_kelas');
+    if (Array.isArray(teachingAssignments) && teachingAssignments.length > 0) derived.add('guru_mapel');
+  }
+  return FUNCTIONAL_ROLES.filter(r => derived.has(r));
+}
+
+/**
+ * Server-side & client-side check verifying whether a user is allowed to teach / grade
+ * a specific (subject, class) pair.
+ * - Admin always allowed.
+ * - Must have `canTeachSubjects` capability (role `guru_mapel`).
+ * - If explicit `teachingAssignments` exist on the user, strictly require an exact match
+ *   on BOTH subject and class so multiple teachers of the same subject (e.g. 3 Math teachers)
+ *   are isolated to their own assigned classes.
+ */
+export function isTeacherAssignedToPair(user, { subjectId = null, subjectName = null, kelasId = null, className = null, kelasName = null } = {}) {
+  if (!user) return false;
+  const role = normalizeRole(user.role);
+  if (role === 'admin') return true;
+  const caps = user.capabilities || buildUserCapabilities(user, user.homeroomClasses, user.teachingAssignments);
+  if (!caps.canTeachSubjects) return false;
+
+  const assignments = normalizeTeachingAssignments(user.teachingAssignments);
+  if (assignments.length === 0) {
+    // Legacy compatibility: if teacher has guru_mapel role but Admin hasn't scoped assignments yet,
+    // allow operation unless explicitly restricted.
+    return true;
+  }
+
+  const targetSubId = subjectId ? String(subjectId).trim() : '';
+  const targetSubName = subjectName ? String(subjectName).trim().toLowerCase() : '';
+  const targetKlsId = kelasId ? String(kelasId).trim() : '';
+  const targetKlsName = (className || kelasName) ? String(className || kelasName).trim().toLowerCase() : '';
+
+  return assignments.some(a => {
+    const subMatch =
+      (targetSubId && a.subjectId === targetSubId) ||
+      (targetSubName && a.subjectName && String(a.subjectName).trim().toLowerCase() === targetSubName);
+    const klsMatch =
+      (targetKlsId && a.kelasId === targetKlsId) ||
+      (targetKlsName && a.className && String(a.className).trim().toLowerCase() === targetKlsName);
+    return Boolean(subMatch && klsMatch);
+  });
 }
 
 /**
@@ -182,27 +290,36 @@ function base64UrlDecode(str) {
 }
 
 /**
- * Compute deterministic capability flags from user role, picket duty flag,
- * and homeroom classes derived from Kelas.teacherId.
+ * Compute deterministic capability flags from user primary role, multi-role list,
+ * homeroom classes derived from Kelas.teacherId, and teaching assignments.
  */
-export function buildUserCapabilities(user, homeroomClasses = []) {
+export function buildUserCapabilities(user, homeroomClasses = [], teachingAssignments = []) {
   const role = normalizeRole(user?.role);
   const isAdmin = role === 'admin';
   const isStaff = role === 'staff';
-  const isKepsek = role === 'kepsek';
-  const isGuru = role === 'guru';
+  const isKepsekPrimary = role === 'kepsek';
   const isGuardian = role === 'wali_murid';
-  const isPiket = isGuru && Boolean(user?.isPiket);
+
   const safeHomeroom = Array.isArray(homeroomClasses) ? homeroomClasses : [];
+  const safeAssignments = normalizeTeachingAssignments(teachingAssignments || user?.teachingAssignments || []);
+  const effectiveRoles = resolveFunctionalRoles(user, safeHomeroom, safeAssignments);
+
+  const hasKepsekRole = isKepsekPrimary || effectiveRoles.includes('kepsek');
+  const hasPiketRole = effectiveRoles.includes('guru_piket') || (role === 'guru' && Boolean(user?.isPiket) && !Array.isArray(user?.roles));
+  const hasWaliRole = effectiveRoles.includes('wali_kelas');
+  const hasMapelRole = effectiveRoles.includes('guru_mapel');
   const hasHomeroom = safeHomeroom.length > 0;
 
   return {
     canAccessAdmin: isAdmin,
     canManageUsers: isAdmin,
-    canInputPiket: isAdmin || isStaff || isPiket,
-    canInputMapel: isAdmin || isGuru,
-    canMonitorSchool: isAdmin || isStaff || isKepsek,
-    canMonitorHomeroom: isAdmin || isStaff || isKepsek || (isGuru && hasHomeroom),
+    canSuperviseClasses: isAdmin || hasKepsekRole,
+    canInputPiket: isAdmin || isStaff || hasPiketRole,
+    canTeachSubjects: isAdmin || hasMapelRole,
+    canInputMapel: isAdmin || hasMapelRole,
+    canInputGrades: isAdmin || hasMapelRole,
+    canMonitorSchool: isAdmin || isStaff || hasKepsekRole,
+    canMonitorHomeroom: isAdmin || isStaff || hasKepsekRole || (hasWaliRole && hasHomeroom),
     canMonitorOwnChild: isGuardian && Boolean(user?.studentId),
   };
 }
@@ -280,7 +397,8 @@ export function computeAttendanceRiskTier({ piketSummary = {}, mapelSummary = {}
 }
 
 /**
- * Sign a compact HS256 JWT token carrying role, picket flag, and homeroom bindings.
+ * Sign a compact HS256 JWT token carrying role, multi-role list, picket flag,
+ * homeroom bindings, and teaching assignments.
  */
 export function signToken(user, { rememberMe = true } = {}) {
   const now = Math.floor(Date.now() / 1000);
@@ -289,8 +407,15 @@ export function signToken(user, { rememberMe = true } = {}) {
   const homeroomClasses = Array.isArray(user.homeroomClasses)
     ? user.homeroomClasses.map(c => ({ id: c.id, name: c.name }))
     : [];
+  const teachingAssignments = normalizeTeachingAssignments(user.teachingAssignments || []).map(a => ({
+    subjectId: a.subjectId,
+    subjectName: a.subjectName || null,
+    kelasId: a.kelasId,
+    className: a.className || null,
+  }));
   const role = normalizeRole(user.role);
-  const isPiket = role === 'guru' ? Boolean(user.isPiket) : false;
+  const roles = resolveFunctionalRoles(user, homeroomClasses, teachingAssignments);
+  const isPiket = roles.includes('guru_piket');
   const tokenVersion = Number.isInteger(Number(user.tokenVersion)) && Number(user.tokenVersion) > 0
     ? Number(user.tokenVersion)
     : 1;
@@ -299,11 +424,13 @@ export function signToken(user, { rememberMe = true } = {}) {
     username: user.username,
     name: user.name,
     role,
+    roles,
     isPiket,
     tv: tokenVersion,
     teacherId: user.teacherId || null,
     studentId: user.studentId || null,
     homeroomClasses,
+    teachingAssignments,
     rm: Boolean(rememberMe),
     iat: now,
     exp: now + ttl,
@@ -339,6 +466,12 @@ export function verifyToken(token) {
 
     const role = normalizeRole(decoded.role);
     const homeroomClasses = Array.isArray(decoded.homeroomClasses) ? decoded.homeroomClasses : [];
+    const teachingAssignments = normalizeTeachingAssignments(decoded.teachingAssignments || []);
+    const roles = resolveFunctionalRoles(
+      { role, roles: decoded.roles, isPiket: decoded.isPiket },
+      homeroomClasses,
+      teachingAssignments
+    );
     const tokenVersion = Number.isInteger(Number(decoded.tv)) && Number(decoded.tv) > 0
       ? Number(decoded.tv)
       : 1;
@@ -347,16 +480,18 @@ export function verifyToken(token) {
       username: decoded.username,
       name: decoded.name,
       role,
-      isPiket: role === 'guru' ? Boolean(decoded.isPiket) : false,
+      roles,
+      isPiket: roles.includes('guru_piket'),
       tokenVersion,
       teacherId: decoded.teacherId || null,
       studentId: decoded.studentId || null,
       homeroomClasses,
+      teachingAssignments,
     };
 
     return {
       ...baseUser,
-      capabilities: buildUserCapabilities(baseUser, homeroomClasses),
+      capabilities: buildUserCapabilities(baseUser, homeroomClasses, teachingAssignments),
     };
   } catch {
     return null;

@@ -17,13 +17,44 @@ export const AuthContext = createContext(null);
 function normalizeClientUser(rawUser) {
   if (!rawUser || typeof rawUser !== 'object') return null;
   const role = typeof rawUser.role === 'string' ? rawUser.role.trim().toLowerCase() : '';
-  return { ...rawUser, role };
+  const roles = Array.isArray(rawUser.roles)
+    ? rawUser.roles.map(r => String(r).trim().toLowerCase()).filter(Boolean)
+    : [];
+  const homeroomClasses = Array.isArray(rawUser.homeroomClasses) ? rawUser.homeroomClasses : [];
+  const teachingAssignments = Array.isArray(rawUser.teachingAssignments)
+    ? rawUser.teachingAssignments.map(item => ({
+        ...item,
+        kelasName: item.kelasName || item.className || '',
+        className: item.className || item.kelasName || '',
+      }))
+    : [];
+  return { ...rawUser, role, roles, homeroomClasses, teachingAssignments };
 }
 
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
   const [isLoading, setIsLoading] = useState(true);
   const authGenRef = useRef(0);
+
+  const refreshSession = useCallback(async () => {
+    const reqGen = authGenRef.current;
+    try {
+      const res = await getCurrentUser();
+      if (authGenRef.current === reqGen) {
+        if (res?.success && res.user) {
+          if (res.token) setAuthToken(res.token);
+          const normalized = normalizeClientUser(res.user);
+          setUser(normalized);
+          return normalized;
+        }
+        clearAuthToken();
+        setUser(null);
+      }
+    } catch {
+      /* ignore transient network error during background refresh */
+    }
+    return null;
+  }, []);
 
   useEffect(() => {
     /* Bersihkan penyimpanan token lama di localStorage jika masih tersisa */
@@ -71,12 +102,17 @@ export function AuthProvider({ children }) {
       setUser(null);
       setIsLoading(false);
     };
+    const handleRolesUpdated = () => {
+      refreshSession();
+    };
     window.addEventListener('sia-auth-expired', handleExpired);
+    window.addEventListener('sia-user-roles-updated', handleRolesUpdated);
     return () => {
       cancelled = true;
       window.removeEventListener('sia-auth-expired', handleExpired);
+      window.removeEventListener('sia-user-roles-updated', handleRolesUpdated);
     };
-  }, []);
+  }, [refreshSession]);
 
   const login = useCallback(async (username, password, rememberMe = true) => {
     authGenRef.current += 1;
@@ -117,13 +153,34 @@ export function AuthProvider({ children }) {
     return allowedRoles.includes(user.role);
   }, [user]);
 
+  const functionalRoles = Array.isArray(user?.roles) ? user.roles : [];
+  const homeroomClasses = Array.isArray(user?.homeroomClasses) ? user.homeroomClasses : [];
+  const teachingAssignments = Array.isArray(user?.teachingAssignments) ? user.teachingAssignments : [];
+
+  const hasFunctionalRole = useCallback((roleKey) => {
+    if (!user) return false;
+    if (user.role === 'admin') return true;
+    if (Array.isArray(roleKey)) {
+      return roleKey.some(k => functionalRoles.includes(k) || (k === 'kepsek' && user.role === 'kepsek'));
+    }
+    return functionalRoles.includes(roleKey) || (roleKey === 'kepsek' && user.role === 'kepsek');
+  }, [user, functionalRoles]);
+
+  const hasKepsekRole = user?.role === 'kepsek' || functionalRoles.includes('kepsek');
+  const hasPiketRole = functionalRoles.includes('guru_piket') || (user?.role === 'guru' && Boolean(user?.isPiket));
+  const hasWaliRole = functionalRoles.includes('wali_kelas');
+  const hasMapelRole = functionalRoles.includes('guru_mapel') || (user?.role === 'guru' && functionalRoles.length === 0);
+
   const capabilities = user?.capabilities || {
     canAccessAdmin: user?.role === 'admin',
     canManageUsers: user?.role === 'admin',
-    canInputPiket: user?.role === 'admin' || user?.role === 'staff' || (user?.role === 'guru' && Boolean(user?.isPiket)),
-    canInputMapel: user?.role === 'admin' || user?.role === 'guru',
-    canMonitorSchool: ['admin', 'staff', 'kepsek'].includes(user?.role),
-    canMonitorHomeroom: ['admin', 'staff', 'kepsek'].includes(user?.role) || (user?.role === 'guru' && Array.isArray(user?.homeroomClasses) && user.homeroomClasses.length > 0),
+    canSuperviseClasses: user?.role === 'admin' || hasKepsekRole,
+    canInputPiket: user?.role === 'admin' || user?.role === 'staff' || hasPiketRole,
+    canTeachSubjects: user?.role === 'admin' || hasMapelRole,
+    canInputMapel: user?.role === 'admin' || hasMapelRole,
+    canInputGrades: user?.role === 'admin' || hasMapelRole,
+    canMonitorSchool: user?.role === 'admin' || user?.role === 'staff' || hasKepsekRole,
+    canMonitorHomeroom: user?.role === 'admin' || user?.role === 'staff' || hasKepsekRole || (hasWaliRole && homeroomClasses.length > 0),
     canMonitorOwnChild: user?.role === 'wali_murid' && Boolean(user?.studentId),
   };
 
@@ -135,9 +192,8 @@ export function AuthProvider({ children }) {
     return Boolean(capabilities[required]);
   }, [user, capabilities]);
 
-  const homeroomClasses = Array.isArray(user?.homeroomClasses) ? user.homeroomClasses : [];
-  const isPiket = user?.role === 'guru' && Boolean(user?.isPiket);
-  const isHomeroomTeacher = user?.role === 'guru' && homeroomClasses.length > 0;
+  const isPiket = Boolean(capabilities.canInputPiket) && user?.role !== 'admin';
+  const isHomeroomTeacher = hasWaliRole && homeroomClasses.length > 0;
   const isGuardian = user?.role === 'wali_murid';
 
   const value = {
@@ -146,12 +202,16 @@ export function AuthProvider({ children }) {
     isLoading,
     login,
     logout,
+    refreshSession,
     hasRole,
+    hasFunctionalRole,
     hasCapability,
     capabilities,
+    functionalRoles,
     isPiket,
     isHomeroomTeacher,
     homeroomClasses,
+    teachingAssignments,
     isGuardian,
   };
 

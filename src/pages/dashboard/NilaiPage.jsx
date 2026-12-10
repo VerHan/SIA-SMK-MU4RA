@@ -1,5 +1,7 @@
 /* ============================================================
-   NilaiPage — Manajemen Nilai Siswa (Full CRUD + React Query)
+   NilaiPage — Manajemen Nilai Siswa (Full CRUD + Multi-Role Scope)
+   Guru Mapel dibatasi input/edit/hapus sesuai (Mapel + Kelas)
+   yang ditugaskan; Kepsek & Admin dapat memantau seluruh kelas.
    ============================================================ */
 
 import { useState, useMemo } from 'react';
@@ -45,9 +47,22 @@ const labelStyle = {
   marginBottom: '6px',
 };
 
+function isAssignedPair(assignments, subjectName, className) {
+  const subNorm = String(subjectName || '').trim().toLowerCase();
+  const clsNorm = String(className || '').trim().toLowerCase();
+  return assignments.some(a =>
+    String(a.subjectName || '').trim().toLowerCase() === subNorm
+    && String(a.kelasName || '').trim().toLowerCase() === clsNorm
+  );
+}
+
 export default function NilaiPage() {
-  const { user, hasRole } = useAuth();
-  const canEdit = hasRole(['admin', 'guru']);
+  const { user, hasCapability, teachingAssignments } = useAuth();
+  const isAdmin = user?.role === 'admin';
+  const canEdit = hasCapability('canInputGrades');
+  const canSupervise = hasCapability('canSuperviseClasses');
+  const hasScopedAssignments = !isAdmin && teachingAssignments.length > 0;
+  const restrictReadView = hasScopedAssignments && !canSupervise;
   const queryClient = useQueryClient();
 
   const [selectedSubject, setSelectedSubject] = useState('Semua');
@@ -113,23 +128,59 @@ export default function NilaiPage() {
     },
   });
 
+  /* Subjects editable by current user in modal */
+  const editableSubjects = useMemo(() => {
+    if (!hasScopedAssignments) {
+      return subjects.map(s => ({ id: s.id, name: s.nama || s.name }));
+    }
+    const map = new Map();
+    for (const a of teachingAssignments) {
+      if (a.subjectName && !map.has(String(a.subjectId))) {
+        map.set(String(a.subjectId), { id: a.subjectId, name: a.subjectName });
+      }
+    }
+    return Array.from(map.values());
+  }, [hasScopedAssignments, teachingAssignments, subjects]);
+
+  /* Students selectable in modal, reactively filtered by selected formData.subject for scoped teachers */
+  const modalStudents = useMemo(() => {
+    if (!hasScopedAssignments) return students;
+    const subNorm = String(formData.subject || '').trim().toLowerCase();
+    const allowedClassNames = new Set(
+      teachingAssignments
+        .filter(a => !subNorm || String(a.subjectName || '').trim().toLowerCase() === subNorm)
+        .map(a => String(a.kelasName || '').trim().toLowerCase())
+    );
+    return students.filter(s => allowedClassNames.has(String(s.class || '').trim().toLowerCase()));
+  }, [hasScopedAssignments, teachingAssignments, students, formData.subject]);
+
   const subjectOptions = useMemo(() => {
+    if (restrictReadView) {
+      return ['Semua', ...editableSubjects.map(s => s.name)];
+    }
     const names = new Set();
     subjects.forEach(s => { if (s.nama || s.name) names.add(s.nama || s.name); });
     grades.forEach(g => { if (g.subject) names.add(g.subject); });
     return ['Semua', ...Array.from(names)];
-  }, [subjects, grades]);
+  }, [restrictReadView, editableSubjects, subjects, grades]);
 
   const classOptions = useMemo(() => {
+    if (restrictReadView) {
+      const names = new Set(teachingAssignments.map(a => a.kelasName).filter(Boolean));
+      return ['Semua', ...Array.from(names)];
+    }
     const names = new Set();
     classes.forEach(c => { if (c.name) names.add(c.name); });
     grades.forEach(g => { if (g.class && g.class !== '-') names.add(g.class); });
     return ['Semua', ...Array.from(names)];
-  }, [classes, grades]);
+  }, [restrictReadView, teachingAssignments, classes, grades]);
 
   const filteredGrades = useMemo(() => {
     const q = search.trim().toLowerCase();
     return grades.filter(g => {
+      if (restrictReadView && !isAssignedPair(teachingAssignments, g.subject, g.class)) {
+        return false;
+      }
       const matchSub = selectedSubject === 'Semua' || g.subject === selectedSubject;
       const matchCls = selectedClass === 'Semua' || g.class === selectedClass;
       const matchQ = !q
@@ -138,7 +189,7 @@ export default function NilaiPage() {
         || (g.type || '').toLowerCase().includes(q);
       return matchSub && matchCls && matchQ;
     });
-  }, [grades, selectedSubject, selectedClass, search]);
+  }, [grades, restrictReadView, teachingAssignments, selectedSubject, selectedClass, search]);
 
   const stats = useMemo(() => {
     if (filteredGrades.length === 0) return { avg: 0, max: '—', min: '—', total: 0 };
@@ -151,11 +202,26 @@ export default function NilaiPage() {
     };
   }, [filteredGrades]);
 
+  const canModifyRow = (row) => {
+    if (!canEdit) return false;
+    if (!hasScopedAssignments) return true;
+    return isAssignedPair(teachingAssignments, row.subject, row.class);
+  };
+
   const openCreateModal = () => {
     setEditingGrade(null);
+    const defaultSub = editableSubjects[0]?.name || subjectOptions[1] || '';
+    const subNorm = defaultSub.trim().toLowerCase();
+    const initialStudents = hasScopedAssignments
+      ? students.filter(s => teachingAssignments.some(a =>
+          String(a.subjectName || '').trim().toLowerCase() === subNorm
+          && String(a.kelasName || '').trim().toLowerCase() === String(s.class || '').trim().toLowerCase()
+        ))
+      : students;
+
     setFormData({
-      studentId: students[0]?.id || '',
-      subject: subjects[0]?.nama || subjectOptions[1] || '',
+      studentId: initialStudents[0]?.id || '',
+      subject: defaultSub,
       type: 'UTS',
       score: '',
       semester: 1,
@@ -175,6 +241,27 @@ export default function NilaiPage() {
     setIsModalOpen(true);
   };
 
+  const handleModalSubjectChange = (nextSubject) => {
+    setFormData(prev => {
+      if (!hasScopedAssignments || editingGrade) {
+        return { ...prev, subject: nextSubject };
+      }
+      const subNorm = String(nextSubject || '').trim().toLowerCase();
+      const allowedCls = new Set(
+        teachingAssignments
+          .filter(a => String(a.subjectName || '').trim().toLowerCase() === subNorm)
+          .map(a => String(a.kelasName || '').trim().toLowerCase())
+      );
+      const validStudents = students.filter(s => allowedCls.has(String(s.class || '').trim().toLowerCase()));
+      const currentStillValid = validStudents.some(s => s.id === prev.studentId);
+      return {
+        ...prev,
+        subject: nextSubject,
+        studentId: currentStillValid ? prev.studentId : (validStudents[0]?.id || ''),
+      };
+    });
+  };
+
   const handleSubmit = (e) => {
     e.preventDefault();
     const numericScore = Number(formData.score);
@@ -186,9 +273,11 @@ export default function NilaiPage() {
       setToast({ message: 'Nilai harus berupa angka antara 0 sampai 100.', type: 'error' });
       return;
     }
+    const subObj = editableSubjects.find(s => s.name === formData.subject.trim());
     saveMutation.mutate({
       studentId: formData.studentId,
       subject: formData.subject.trim(),
+      mapelId: subObj?.id || undefined,
       type: formData.type,
       score: numericScore,
       semester: Number(formData.semester) || 1,
@@ -213,7 +302,9 @@ export default function NilaiPage() {
             Nilai Siswa
           </h1>
           <p style={{ fontSize: 'var(--font-size-sm)', color: 'var(--color-text-secondary)' }}>
-            Rekap capaian nilai UH, Tugas, UTS, dan UAS siswa terintegrasi ke basis data.
+            {hasScopedAssignments
+              ? `Input & edit nilai dibatasi pada ${teachingAssignments.length} pasangan Mata Pelajaran & Kelas yang Anda ampu.`
+              : 'Rekap capaian nilai UH, Tugas, UTS, dan UAS siswa terintegrasi ke basis data.'}
           </p>
         </div>
         {canEdit && <Button onClick={openCreateModal}>+ Input Nilai</Button>}
@@ -288,26 +379,33 @@ export default function NilaiPage() {
                   </td>
                 </tr>
               ) : (
-                filteredGrades.map((row, idx) => (
-                  <tr key={row.id} style={{ borderBottom: '1px solid var(--color-border-light)' }}>
-                    <td style={{ padding: '13px 16px', textAlign: 'center', color: 'var(--color-text-muted)', fontVariantNumeric: 'tabular-nums' }}>{idx + 1}</td>
-                    <td style={{ padding: '13px 16px', fontWeight: 600, color: 'var(--color-text)' }}>{row.studentName}</td>
-                    <td style={{ padding: '13px 16px', color: 'var(--color-text-secondary)' }}>{row.class}</td>
-                    <td style={{ padding: '13px 16px', color: 'var(--color-text)' }}>{row.subject}</td>
-                    <td style={{ padding: '13px 16px', color: 'var(--color-text-secondary)', fontVariantNumeric: 'tabular-nums' }}>
-                      {row.type} · Smt {row.semester || 1}
-                    </td>
-                    <td style={{ padding: '13px 16px', fontVariantNumeric: 'tabular-nums' }}>{scoreBadge(row.score)}</td>
-                    {canEdit && (
-                      <td style={{ padding: '13px 16px', textAlign: 'right' }}>
-                        <div style={{ display: 'inline-flex', gap: '8px' }}>
-                          <Button variant="secondary" size="xs" onClick={() => openEditModal(row)}>Edit</Button>
-                          <Button variant="danger" size="xs" onClick={() => setDeleteTarget(row)}>Hapus</Button>
-                        </div>
+                filteredGrades.map((row, idx) => {
+                  const rowEditable = canModifyRow(row);
+                  return (
+                    <tr key={row.id} style={{ borderBottom: '1px solid var(--color-border-light)' }}>
+                      <td style={{ padding: '13px 16px', textAlign: 'center', color: 'var(--color-text-muted)', fontVariantNumeric: 'tabular-nums' }}>{idx + 1}</td>
+                      <td style={{ padding: '13px 16px', fontWeight: 600, color: 'var(--color-text)' }}>{row.studentName}</td>
+                      <td style={{ padding: '13px 16px', color: 'var(--color-text-secondary)' }}>{row.class}</td>
+                      <td style={{ padding: '13px 16px', color: 'var(--color-text)' }}>{row.subject}</td>
+                      <td style={{ padding: '13px 16px', color: 'var(--color-text-secondary)', fontVariantNumeric: 'tabular-nums' }}>
+                        {row.type} · Smt {row.semester || 1}
                       </td>
-                    )}
-                  </tr>
-                ))
+                      <td style={{ padding: '13px 16px', fontVariantNumeric: 'tabular-nums' }}>{scoreBadge(row.score)}</td>
+                      {canEdit && (
+                        <td style={{ padding: '13px 16px', textAlign: 'right' }}>
+                          {rowEditable ? (
+                            <div style={{ display: 'inline-flex', gap: '8px' }}>
+                              <Button variant="secondary" size="xs" onClick={() => openEditModal(row)}>Edit</Button>
+                              <Button variant="danger" size="xs" onClick={() => setDeleteTarget(row)}>Hapus</Button>
+                            </div>
+                          ) : (
+                            <span style={{ fontSize: '11px', color: 'var(--color-text-muted)' }}>Pantau saja</span>
+                          )}
+                        </td>
+                      )}
+                    </tr>
+                  );
+                })
               )}
             </tbody>
           </table>
@@ -323,6 +421,22 @@ export default function NilaiPage() {
       >
         <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-4)' }}>
           <div>
+            <label style={labelStyle}>Mata Pelajaran *</label>
+            <select
+              required
+              disabled={Boolean(editingGrade) && hasScopedAssignments}
+              value={formData.subject}
+              onChange={(e) => handleModalSubjectChange(e.target.value)}
+              style={inputStyle}
+            >
+              <option value="">— Pilih Mata Pelajaran —</option>
+              {editableSubjects.map(s => (
+                <option key={s.id || s.name} value={s.name}>{s.name}</option>
+              ))}
+            </select>
+          </div>
+
+          <div>
             <label style={labelStyle}>Siswa *</label>
             <select
               required
@@ -332,23 +446,8 @@ export default function NilaiPage() {
               style={inputStyle}
             >
               <option value="">— Pilih Siswa —</option>
-              {students.map(s => (
+              {modalStudents.map(s => (
                 <option key={s.id} value={s.id}>{s.name} ({s.class})</option>
-              ))}
-            </select>
-          </div>
-
-          <div>
-            <label style={labelStyle}>Mata Pelajaran *</label>
-            <select
-              required
-              value={formData.subject}
-              onChange={(e) => setFormData({ ...formData, subject: e.target.value })}
-              style={inputStyle}
-            >
-              <option value="">— Pilih Mata Pelajaran —</option>
-              {subjectOptions.filter(s => s !== 'Semua').map(s => (
-                <option key={s} value={s}>{s}</option>
               ))}
             </select>
           </div>
@@ -391,7 +490,7 @@ export default function NilaiPage() {
           </div>
 
           <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 'var(--space-2)' }}>
-            <Button variant="ghost" onClick={() => setIsModalOpen(false)}>Batal</Button>
+            <Button type="button" variant="ghost" onClick={() => setIsModalOpen(false)}>Batal</Button>
             <Button type="submit" loading={saveMutation.isPending}>
               {editingGrade ? 'Simpan Perubahan' : 'Simpan Nilai'}
             </Button>
