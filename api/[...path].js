@@ -3,9 +3,9 @@ import cors from 'cors';
 import crypto from 'crypto';
 import { PrismaClient } from '@prisma/client';
 import dotenv from 'dotenv';
-import { createMockApiRouter } from './mockStore.js';
-import { createExtraPrismaRoutes } from './extraPrismaRoutes.js';
-import { realtimeHub } from './modules/realtimeHub.js';
+import { createMockApiRouter } from '../server/mockStore.js';
+import { createExtraPrismaRoutes } from '../server/extraPrismaRoutes.js';
+import { realtimeHub } from '../server/modules/realtimeHub.js';
 import {
   attachAuth,
   buildUserCapabilities,
@@ -30,11 +30,11 @@ import {
   validateGeofenceConfig,
   validateGeofenceCoords,
   verifyPasswordAsync,
-} from './authUtils.js';
+} from '../server/authUtils.js';
 import {
   buildSafeAuthUserPrisma,
   findUserSafelyPrisma,
-} from './modules/roleSyncHelpers.js';
+} from '../server/modules/roleSyncHelpers.js';
 import {
   buildMonthDateBounds,
   buildPaginationMeta,
@@ -42,9 +42,9 @@ import {
   getAcademicYearDateRange,
   parsePaginationParams,
   suggestClassMapping,
-} from './academicRolloverUtils.js';
-import { createPrismaBackendModules } from './modules/prismaAdapters.js';
-import { loginSchema, rolloverExecuteSchema, validateBody } from './validators/schemas.js';
+} from '../server/academicRolloverUtils.js';
+import { createPrismaBackendModules } from '../server/modules/prismaAdapters.js';
+import { loginSchema, rolloverExecuteSchema, validateBody } from '../server/validators/schemas.js';
 dotenv.config();
 
 const app = express();
