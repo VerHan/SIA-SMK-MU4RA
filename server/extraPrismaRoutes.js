@@ -95,7 +95,7 @@ export function createExtraPrismaRoutes(
   router.post('/auth/change-password', requireAuth, validateBody(changePasswordSchema), async (req, res) => {
     try {
       const { currentPassword, newPassword } = req.validatedBody;
-      const user = await prisma.user.findUnique({ where: { id: req.authUser.id } });
+      const user = await findUserSafelyPrisma(prisma, { id: req.authUser.id });
       if (!user) {
         return res.status(404).json({ success: false, error: 'Akun tidak ditemukan.' });
       }
@@ -146,14 +146,26 @@ export function createExtraPrismaRoutes(
         });
       } catch (err) {
         if (!isMissingSchemaError(err)) throw err;
-        users = await prisma.user.findMany({
-          select: {
-            ...USER_SAFE_LEGACY_SELECT,
-            guru: { include: { kelasWali: { select: { id: true, name: true } } } },
-            siswa: true,
-          },
-          orderBy: [{ role: 'asc' }, { name: 'asc' }],
-        });
+        await ensureMultiRoleSchemaPrisma(prisma);
+        try {
+          users = await prisma.user.findMany({
+            include: {
+              guru: { include: { kelasWali: { select: { id: true, name: true } } } },
+              siswa: true,
+            },
+            orderBy: [{ role: 'asc' }, { name: 'asc' }],
+          });
+        } catch (retryErr) {
+          if (!isMissingSchemaError(retryErr)) throw retryErr;
+          users = await prisma.user.findMany({
+            select: {
+              ...USER_SAFE_LEGACY_SELECT,
+              guru: { include: { kelasWali: { select: { id: true, name: true } } } },
+              siswa: true,
+            },
+            orderBy: [{ role: 'asc' }, { name: 'asc' }],
+          });
+        }
       }
 
       const teacherIds = [...new Set(users.map(u => u.teacherId).filter(Boolean))];
@@ -502,7 +514,7 @@ export function createExtraPrismaRoutes(
       if (id === req.authUser.id) {
         return res.status(400).json({ success: false, error: 'Anda tidak dapat menghapus akun yang sedang aktif digunakan.' });
       }
-      const existing = await prisma.user.findUnique({ where: { id } });
+      const existing = await findUserSafelyPrisma(prisma, { id });
       await prisma.user.delete({ where: { id } });
       invalidateUserSession(id);
       if (existing) {

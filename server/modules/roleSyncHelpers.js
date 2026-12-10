@@ -18,9 +18,6 @@ export const USER_SAFE_LEGACY_SELECT = {
   password: true,
   name: true,
   role: true,
-  isPiket: true,
-  isActive: true,
-  tokenVersion: true,
   teacherId: true,
   studentId: true,
   createdAt: true,
@@ -37,19 +34,28 @@ export function isMissingSchemaError(err) {
     code === 'P2022' ||
     msg.includes('does not exist') ||
     msg.includes('PenugasanMengajar') ||
-    msg.includes('column "roles"')
+    msg.includes('column "roles"') ||
+    msg.includes('isPiket') ||
+    msg.includes('isActive') ||
+    msg.includes('tokenVersion')
   );
 }
 
 /**
- * Self-heal PostgreSQL schema if User.roles or PenugasanMengajar has not been pushed yet.
+ * Self-heal PostgreSQL schema if newer User/Multi-Role/AbsensiGuru columns
+ * have not yet been pushed to Supabase via `prisma db push`.
  */
 export async function ensureMultiRoleSchemaPrisma(prisma) {
   if (ensuredMultiRoleSchema || !prisma) return;
   try {
     await prisma.$executeRawUnsafe(`
       ALTER TABLE "User"
-      ADD COLUMN IF NOT EXISTS "roles" TEXT[] NOT NULL DEFAULT ARRAY[]::TEXT[];
+      ADD COLUMN IF NOT EXISTS "roles" TEXT[] NOT NULL DEFAULT ARRAY[]::TEXT[],
+      ADD COLUMN IF NOT EXISTS "isPiket" BOOLEAN NOT NULL DEFAULT false,
+      ADD COLUMN IF NOT EXISTS "isActive" BOOLEAN NOT NULL DEFAULT true,
+      ADD COLUMN IF NOT EXISTS "tokenVersion" INTEGER NOT NULL DEFAULT 1,
+      ADD COLUMN IF NOT EXISTS "teacherId" TEXT,
+      ADD COLUMN IF NOT EXISTS "studentId" TEXT;
     `);
     await prisma.$executeRawUnsafe(`
       CREATE TABLE IF NOT EXISTS "PenugasanMengajar" (
@@ -66,6 +72,11 @@ export async function ensureMultiRoleSchemaPrisma(prisma) {
       CREATE UNIQUE INDEX IF NOT EXISTS "PenugasanMengajar_teacherId_subjectId_kelasId_key"
       ON "PenugasanMengajar"("teacherId", "subjectId", "kelasId");
     `);
+    await prisma.$executeRawUnsafe(`
+      ALTER TABLE "AbsensiGuru"
+      ADD COLUMN IF NOT EXISTS "tahunAjarId" TEXT,
+      ADD COLUMN IF NOT EXISTS "recordedByUserId" TEXT;
+    `).catch(() => {});
     ensuredMultiRoleSchema = true;
   } catch (err) {
     console.warn('[MultiRole] Schema ensure notice:', err.message);
@@ -73,7 +84,7 @@ export async function ensureMultiRoleSchemaPrisma(prisma) {
 }
 
 export async function findUserSafelyPrisma(prisma, where, { insensitiveUsername = null } = {}) {
-  try {
+  const runFull = async () => {
     let user = await prisma.user.findUnique({ where });
     if (!user && insensitiveUsername) {
       user = await prisma.user.findFirst({
@@ -81,16 +92,28 @@ export async function findUserSafelyPrisma(prisma, where, { insensitiveUsername 
       }).catch(() => null);
     }
     return user;
+  };
+
+  try {
+    return await runFull();
   } catch (err) {
     if (!isMissingSchemaError(err)) throw err;
-    let user = await prisma.user.findUnique({ where, select: USER_SAFE_LEGACY_SELECT });
-    if (!user && insensitiveUsername) {
-      user = await prisma.user.findFirst({
-        where: { username: { equals: insensitiveUsername, mode: 'insensitive' } },
-        select: USER_SAFE_LEGACY_SELECT,
-      }).catch(() => null);
+    await ensureMultiRoleSchemaPrisma(prisma);
+    try {
+      return await runFull();
+    } catch (retryErr) {
+      if (!isMissingSchemaError(retryErr)) throw retryErr;
+      let user = await prisma.user.findUnique({ where, select: USER_SAFE_LEGACY_SELECT });
+      if (!user && insensitiveUsername) {
+        user = await prisma.user.findFirst({
+          where: { username: { equals: insensitiveUsername, mode: 'insensitive' } },
+          select: USER_SAFE_LEGACY_SELECT,
+        }).catch(() => null);
+      }
+      return user
+        ? { ...user, roles: [], isPiket: false, isActive: true, tokenVersion: 1 }
+        : null;
     }
-    return user ? { ...user, roles: [] } : null;
   }
 }
 
