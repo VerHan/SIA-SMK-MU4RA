@@ -61,6 +61,7 @@ const KejuruanPage = safeLazy(() => import('./pages/public/KejuruanPage'));
 const BeritaPage = safeLazy(() => import('./pages/public/BeritaPage'));
 const BeritaDetailPage = safeLazy(() => import('./pages/public/BeritaDetailPage'));
 const PPDBPage = safeLazy(() => import('./pages/public/PPDBPage'));
+const PPDBPacketPage = safeLazy(() => import('./pages/public/PPDBPacketPage'));
 
 /* ── SIA Admin Pages (Lazy Loading dengan Safe Retry) ── */
 import LoginPage from './pages/public/LoginPage';
@@ -239,6 +240,7 @@ export default function App() {
                   <Route path="/berita" element={<BeritaPage />} />
                   <Route path="/berita/:id" element={<BeritaDetailPage />} />
                   <Route path="/ppdb" element={<PPDBPage />} />
+                  <Route path="/ppdb/berkas" element={<PPDBPacketPage />} />
                 </Route>
 
                 {/* Portal Login Guru & Admin */}

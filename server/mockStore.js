@@ -83,6 +83,21 @@ import { createAuditRouter } from './modules/auditRouter.js';
 import { createSchoolConfigRouter } from './modules/schoolConfigRouter.js';
 import { createOperationsRouter } from './modules/operationsRouter.js';
 import { realtimeHub } from './modules/realtimeHub.js';
+import {
+  createPpdbChallenge,
+  decodePpdbRecord,
+  DEFAULT_PPDB_CONFIG,
+  encodePpdbNotesWithSource,
+  generateUniqueRegNumber,
+  getFeeBreakdownForMajor,
+  normalizeIndonesianPhone,
+  normalizeMajorCode,
+  normalizeTrack,
+  sanitizePpdbConfig,
+  signPpdbPacketToken,
+  validatePpdbSubmission,
+  verifyPpdbPacketToken,
+} from './modules/ppdbService.js';
 
 const newId = () => crypto.randomUUID();
 const VALID_PPDB_STATUSES = new Set(['Menunggu Verifikasi', 'Diterima', 'Cadangan', 'Ditolak']);
@@ -410,13 +425,12 @@ export function createMockApiRouter() {
     res.status(200).json({ message: 'Pong! Server is awake.' });
   });
 
-  router.all('/keep-alive/ping', (req, res) => {
-    const isGet = req.method === 'GET';
+  router.all('/keep-alive/ping', requireRole('admin'), (req, res) => {
     const record = {
       id: 'hb_' + Date.now(),
-      pingType: isGet ? (req.query.pingType || 'AUTO_BOT') : (req.body?.pingType || 'MANUAL_ADMIN'),
-      triggeredBy: isGet ? (req.query.triggeredBy || 'CRON_BOT') : (req.body?.triggeredBy || 'Admin (Manual)'),
-      note: isGet ? (req.query.note || 'Automated Keep-Alive Ping') : (req.body?.note || 'Manual ping from Settings UI'),
+      pingType: 'MANUAL_ADMIN',
+      triggeredBy: `${req.authUser?.name || 'Admin'} (Manual)`,
+      note: 'Manual ping from Settings UI',
       createdAt: new Date().toISOString(),
     };
     heartbeats.unshift(record);
@@ -429,7 +443,7 @@ export function createMockApiRouter() {
     });
   });
 
-  router.get('/keep-alive/status', (req, res) => {
+  router.get('/keep-alive/status', requireRole('admin'), (req, res) => {
     res.status(200).json({ success: true, history: heartbeats.slice(0, 5) });
   });
 
@@ -780,7 +794,7 @@ export function createMockApiRouter() {
 
     tokenVersionGuard.invalidateUserSession(prev.id);
     if (shouldRevoke) {
-      realtimeHub.revokeUser(prev.id);
+      realtimeHub.disconnectUser(prev.id);
     } else {
       realtimeHub.publish({
         type: 'user:roles_updated',
@@ -881,46 +895,210 @@ export function createMockApiRouter() {
     res.json({ success: true, message: 'Berita berhasil dihapus.' });
   });
 
-  // --- PPDB ---
-  router.post('/ppdb', (req, res) => {
-    const { name, nisn, gender, schoolOrigin, majorChoice, phoneStudent, phoneParent, email, address, track } = req.body || {};
-    if (!name || !String(name).trim() || !phoneStudent || !String(phoneStudent).trim()) {
-      return res.status(400).json({ success: false, error: 'Nama lengkap dan nomor WhatsApp siswa wajib diisi.' });
-    }
-    const now = new Date();
-    const regNumber = `PPDB-${now.getFullYear()}-${String(Math.floor(1000 + Math.random() * 9000))}`;
-    const created = {
-      id: newId(),
-      regNumber,
-      name: String(name).trim(),
-      nisn: nisn ? String(nisn).trim() : '',
-      gender: gender === 'P' ? 'P' : 'L',
-      schoolOrigin: schoolOrigin ? String(schoolOrigin).trim() : '-',
-      majorChoice: majorChoice ? String(majorChoice).trim() : 'TKR',
-      phoneStudent: String(phoneStudent).trim(),
-      phoneParent: phoneParent ? String(phoneParent).trim() : '-',
-      email: email ? String(email).trim() : '',
-      address: address ? String(address).trim() : '-',
-      track: track || 'Reguler',
-      status: 'Menunggu Verifikasi',
-      notes: '',
-      timestamp: now.toISOString(),
-    };
-    ppdbList.unshift(created);
+  // --- PPDB (Unified Online + Offline, Stateless QR Packet & Per-Major Fees) ---
+  let ppdbConfigState = sanitizePpdbConfig(DEFAULT_PPDB_CONFIG);
+
+  const buildMockPpdbMeta = (cfg) => ({
+    ppdbYear: cfg.ppdbYear,
+    ppdbContactWhatsapp: cfg.ppdbContactWhatsapp,
+    ppdbAcceptanceNote: cfg.ppdbAcceptanceNote,
+    ppdbRequirements: cfg.ppdbRequirements,
+  });
+
+  router.get('/ppdb/public-config', (req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
     res.json({
       success: true,
-      data: created,
-      message: 'Pendaftaran Anda berhasil dikirim! Silakan simpan nomor pendaftaran Anda.',
+      data: {
+        ...ppdbConfigState,
+        challenge: createPpdbChallenge(),
+      },
+    });
+  });
+
+  router.get('/ppdb/config', requireRole('admin', 'staff', 'kepsek'), (req, res) => {
+    res.json({ success: true, data: ppdbConfigState });
+  });
+
+  router.put('/ppdb/config', requireRole('admin'), (req, res) => {
+    ppdbConfigState = sanitizePpdbConfig(req.body || {}, ppdbConfigState);
+    res.json({
+      success: true,
+      data: ppdbConfigState,
+      message: 'Pengaturan PPDB dan rincian biaya per jurusan berhasil disimpan.',
+    });
+  });
+
+  router.get('/ppdb/packet', (req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    const token = String(req.query.token || '').trim();
+    const verified = verifyPpdbPacketToken(token);
+    if (!verified.valid) {
+      const isExpired = verified.reason === 'expired';
+      return res.status(isExpired ? 410 : 400).json({
+        success: false,
+        expired: isExpired,
+        ppdbContactWhatsapp: ppdbConfigState.ppdbContactWhatsapp,
+        error: isExpired
+          ? 'Tautan barcode unduhan sudah kedaluwarsa (batas 30 menit demi privasi data). Cukup sebutkan Nama atau Nomor Pendaftaran ke Panitia di sekolah untuk dicetakkan ulang.'
+          : 'Tautan barcode berkas tidak valid. Jika perlu salinan berkas, hubungi Panitia PPDB di sekolah.',
+      });
+    }
+    const found = ppdbList.find((p) => p.id === verified.id);
+    if (!found) {
+      return res.status(404).json({
+        success: false,
+        ppdbContactWhatsapp: ppdbConfigState.ppdbContactWhatsapp,
+        error: 'Data pendaftaran tidak ditemukan.',
+      });
+    }
+    const decoded = decodePpdbRecord(found);
+    res.json({
+      success: true,
+      data: decoded,
+      feeBreakdown: getFeeBreakdownForMajor(ppdbConfigState, decoded.majorChoice),
+      ppdbMeta: buildMockPpdbMeta(ppdbConfigState),
+      expiresAt: verified.expiresAt,
+    });
+  });
+
+  router.post('/ppdb/offline', requireRole('admin', 'staff'), async (req, res) => {
+    const validation = validatePpdbSubmission(req.body, { isOfflineAdmin: true });
+    if (!validation.valid) {
+      return res.status(validation.status || 400).json({ success: false, error: validation.error });
+    }
+    const clean = validation.data;
+    const now = new Date();
+    const regNumber = await generateUniqueRegNumber(
+      now.getFullYear(),
+      async (candidate) => ppdbList.some((p) => p.regNumber === candidate)
+    );
+    const rawCreated = {
+      id: newId(),
+      regNumber,
+      name: clean.name,
+      nisn: clean.nisn || '',
+      gender: clean.gender,
+      schoolOrigin: clean.schoolOrigin,
+      majorChoice: clean.majorChoice,
+      phoneStudent: clean.phoneStudent,
+      phoneParent: clean.phoneParent,
+      email: clean.email || '',
+      address: clean.address,
+      track: clean.track,
+      status: VALID_PPDB_STATUSES.has(req.body?.status) ? req.body.status : 'Diterima',
+      notes: encodePpdbNotesWithSource(clean.notes, 'Offline') || '',
+      source: 'Offline',
+      timestamp: now.toISOString(),
+    };
+    ppdbList.unshift(rawCreated);
+    const decoded = decodePpdbRecord(rawCreated);
+    const { token: packetToken, expiresAt: packetExpiresAt } = signPpdbPacketToken(rawCreated.id);
+    res.json({
+      success: true,
+      data: decoded,
+      packetToken,
+      packetExpiresAt,
+      feeBreakdown: getFeeBreakdownForMajor(ppdbConfigState, decoded.majorChoice),
+      ppdbMeta: buildMockPpdbMeta(ppdbConfigState),
+      message: `Pendaftar loket offline ${decoded.name} (${decoded.regNumber}) berhasil dicatat.`,
+    });
+  });
+
+  router.post('/ppdb', async (req, res) => {
+    if (!ppdbConfigState.ppdbOpen) {
+      return res.status(403).json({
+        success: false,
+        closed: true,
+        error: ppdbConfigState.ppdbClosedMessage || 'Pendaftaran PPDB sedang ditutup sementara.',
+      });
+    }
+    const validation = validatePpdbSubmission(req.body, { isOfflineAdmin: false });
+    if (!validation.valid) {
+      return res.status(validation.status || 400).json({
+        success: false,
+        error: validation.error,
+        nextChallenge: createPpdbChallenge(),
+      });
+    }
+    const clean = validation.data;
+    const duplicate = ppdbList.find(
+      (p) => normalizeIndonesianPhone(p.phoneStudent) === clean.phoneStudent && p.status !== 'Ditolak'
+    );
+    if (duplicate) {
+      return res.status(409).json({
+        success: false,
+        duplicate: true,
+        error:
+          'Nomor WhatsApp siswa ini sudah terdaftar sebelumnya. Jika kamu lupa menyimpan berkas, tidak perlu daftar ulang — cukup datang ke sekolah dan sebutkan Nama kamu ke Panitia untuk dicetakkan salinannya.',
+        nextChallenge: createPpdbChallenge(),
+      });
+    }
+    const now = new Date();
+    const regNumber = await generateUniqueRegNumber(
+      now.getFullYear(),
+      async (candidate) => ppdbList.some((p) => p.regNumber === candidate)
+    );
+    const rawCreated = {
+      id: newId(),
+      regNumber,
+      name: clean.name,
+      nisn: clean.nisn || '',
+      gender: clean.gender,
+      schoolOrigin: clean.schoolOrigin,
+      majorChoice: clean.majorChoice,
+      phoneStudent: clean.phoneStudent,
+      phoneParent: clean.phoneParent,
+      email: clean.email || '',
+      address: clean.address,
+      track: clean.track,
+      status: 'Menunggu Verifikasi',
+      notes: '',
+      source: 'Online',
+      timestamp: now.toISOString(),
+    };
+    ppdbList.unshift(rawCreated);
+    const decoded = decodePpdbRecord(rawCreated);
+    const { token: packetToken, expiresAt: packetExpiresAt } = signPpdbPacketToken(rawCreated.id);
+    res.json({
+      success: true,
+      data: decoded,
+      packetToken,
+      packetExpiresAt,
+      feeBreakdown: getFeeBreakdownForMajor(ppdbConfigState, decoded.majorChoice),
+      ppdbMeta: buildMockPpdbMeta(ppdbConfigState),
+      nextChallenge: createPpdbChallenge(),
+      message: 'Pendaftaran berhasil dikirim! Simpan atau unduh berkas PDF resmi kamu sekarang.',
     });
   });
 
   router.get('/ppdb', requireRole('admin', 'staff', 'kepsek'), (req, res) => {
-    res.json([...ppdbList]);
+    res.json(ppdbList.map(decodePpdbRecord));
+  });
+
+  router.get('/ppdb/:id/packet', requireRole('admin', 'staff', 'kepsek'), (req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    const found = ppdbList.find((p) => p.id === req.params.id);
+    if (!found) {
+      return res.status(404).json({ success: false, error: 'Data pendaftar tidak ditemukan.' });
+    }
+    const decoded = decodePpdbRecord(found);
+    const { token: packetToken, expiresAt: packetExpiresAt } = signPpdbPacketToken(found.id);
+    res.json({
+      success: true,
+      isCopy: true,
+      data: decoded,
+      packetToken,
+      packetExpiresAt,
+      feeBreakdown: getFeeBreakdownForMajor(ppdbConfigState, decoded.majorChoice),
+      ppdbMeta: buildMockPpdbMeta(ppdbConfigState),
+    });
   });
 
   router.put('/ppdb/:id/status', requireRole('admin', 'staff'), (req, res) => {
     const idx = ppdbList.findIndex(p => p.id === req.params.id);
     if (idx === -1) return res.status(404).json({ success: false, error: 'Data pendaftar tidak ditemukan.' });
+    const decodedExisting = decodePpdbRecord(ppdbList[idx]);
     const { status, notes } = req.body || {};
     if (!VALID_PPDB_STATUSES.has(status)) {
       return res.status(400).json({ success: false, error: 'Status verifikasi PPDB tidak valid.' });
@@ -928,9 +1106,41 @@ export function createMockApiRouter() {
     ppdbList[idx] = {
       ...ppdbList[idx],
       status,
-      ...(notes !== undefined ? { notes: String(notes || '').trim() } : {}),
+      ...(notes !== undefined ? { notes: encodePpdbNotesWithSource(notes, decodedExisting.source) || '' } : {}),
     };
-    res.json({ success: true, data: ppdbList[idx], message: `Status pendaftar diperbarui menjadi "${status}".` });
+    res.json({
+      success: true,
+      data: decodePpdbRecord(ppdbList[idx]),
+      message: `Status pendaftar diperbarui menjadi "${status}".`,
+    });
+  });
+
+  router.put('/ppdb/:id', requireRole('admin', 'staff'), (req, res) => {
+    const idx = ppdbList.findIndex(p => p.id === req.params.id);
+    if (idx === -1) return res.status(404).json({ success: false, error: 'Data pendaftar tidak ditemukan.' });
+    const decodedExisting = decodePpdbRecord(ppdbList[idx]);
+    const body = req.body || {};
+    const next = { ...ppdbList[idx] };
+    if (body.status !== undefined && VALID_PPDB_STATUSES.has(body.status)) next.status = body.status;
+    if (body.notes !== undefined) next.notes = encodePpdbNotesWithSource(body.notes, decodedExisting.source) || '';
+    if (body.name !== undefined && String(body.name).trim().length >= 3) next.name = String(body.name).trim().slice(0, 100);
+    if (body.gender !== undefined) next.gender = String(body.gender).toUpperCase() === 'P' ? 'P' : 'L';
+    if (body.schoolOrigin !== undefined && String(body.schoolOrigin).trim().length >= 2) next.schoolOrigin = String(body.schoolOrigin).trim().slice(0, 120);
+    if (body.majorChoice !== undefined) next.majorChoice = normalizeMajorCode(body.majorChoice);
+    if (body.track !== undefined) next.track = normalizeTrack(body.track);
+    if (body.phoneStudent !== undefined && String(body.phoneStudent).trim()) next.phoneStudent = normalizeIndonesianPhone(body.phoneStudent) || next.phoneStudent;
+    if (body.phoneParent !== undefined) {
+      const cleanParent = String(body.phoneParent).trim();
+      next.phoneParent = cleanParent && cleanParent !== '-' ? (normalizeIndonesianPhone(cleanParent) || cleanParent) : '-';
+    }
+    if (body.address !== undefined && String(body.address).trim().length >= 3) next.address = String(body.address).trim().slice(0, 260);
+    if (body.nisn !== undefined) next.nisn = String(body.nisn || '').trim().slice(0, 20);
+    ppdbList[idx] = next;
+    res.json({
+      success: true,
+      data: decodePpdbRecord(next),
+      message: 'Data pendaftar PPDB berhasil diperbarui.',
+    });
   });
 
   router.delete('/ppdb/:id', requireRole('admin'), (req, res) => {

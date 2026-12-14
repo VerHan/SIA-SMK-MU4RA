@@ -1,11 +1,21 @@
 /* ============================================================
-   ManajemenPPDBPage — Verifikasi & Export Pendaftar PPDB
-   Terhubung langsung ke formulir publik /ppdb via /api/ppdb
+   ManajemenPPDBPage.jsx — Loket PPDB Terpadu (Online & Offline)
+   Pencarian cepat berdasarkan Nama / No. Daftar, pendaftaran
+   langsung Loket Offline, cetak / unduh PDF salinan resmi,
+   dan koreksi / verifikasi data pendaftar.
    ============================================================ */
 
 import { useState, useMemo } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { getPPDBList, updatePPDBStatus, deletePPDB } from '../../services/api';
+import {
+  getPPDBList,
+  getAdminPPDBPacket,
+  submitOfflinePPDB,
+  updatePPDBRecord,
+  deletePPDB,
+} from '../../services/api';
+import { downloadPpdbPacketPdf } from '../../utils/ppdbPacketPdf';
+import PpdbDocumentSheet from '../../components/shared/PpdbDocumentSheet';
 import Button from '../../components/ui/Button';
 import Badge from '../../components/ui/Badge';
 import Modal from '../../components/ui/Modal';
@@ -18,32 +28,89 @@ const STATUS_OPTIONS = [
   { value: 'Ditolak', variant: 'danger' },
 ];
 
-const getStatusVariant = (status) => STATUS_OPTIONS.find(s => s.value === status)?.variant || 'default';
+const MAJOR_OPTIONS = ['TKR', 'TSM', 'TITL', 'DKV'];
+const TRACK_OPTIONS = ['Reguler', 'Prestasi', 'Beasiswa'];
+
+const INITIAL_OFFLINE_FORM = {
+  name: '',
+  gender: 'L',
+  schoolOrigin: '',
+  majorChoice: 'TKR',
+  track: 'Reguler',
+  phoneStudent: '',
+  phoneParent: '',
+  address: '',
+  notes: '',
+};
+
+const getStatusVariant = (status) =>
+  STATUS_OPTIONS.find((s) => s.value === status)?.variant || 'default';
 
 const cardStyle = {
   background: 'var(--color-surface)',
   border: '1px solid var(--color-border)',
-  borderRadius: 'var(--radius-xl)',
+  borderRadius: '14px',
 };
 
 const inputStyle = {
   width: '100%',
-  padding: '0.625rem 0.875rem',
-  borderRadius: 'var(--radius-lg)',
-  border: '1px solid var(--color-border)',
-  background: 'var(--color-surface)',
-  color: 'var(--color-text)',
-  fontSize: 'var(--font-size-sm)',
+  padding: '0.6rem 0.85rem',
+  borderRadius: '8px',
+  border: '1px solid #CBD5E1',
+  background: '#FFFFFF',
+  color: '#0F172A',
+  fontSize: '0.875rem',
 };
+
+const labelStyle = {
+  display: 'block',
+  fontSize: '0.76rem',
+  fontWeight: 600,
+  color: '#475569',
+  marginBottom: '5px',
+};
+
+function PrintIcon() {
+  return (
+    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <polyline points="6 9 6 2 18 2 18 9" />
+      <path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2" />
+      <rect x="6" y="14" width="12" height="8" />
+    </svg>
+  );
+}
+
+function DownloadIcon() {
+  return (
+    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+      <polyline points="7 10 12 15 17 10" />
+      <line x1="12" y1="15" x2="12" y2="3" />
+    </svg>
+  );
+}
 
 export default function ManajemenPPDBPage() {
   const queryClient = useQueryClient();
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('Semua');
   const [majorFilter, setMajorFilter] = useState('Semua');
+  const [sourceFilter, setSourceFilter] = useState('Semua');
+
+  // Detail & Correction Modal
   const [selectedItem, setSelectedItem] = useState(null);
-  const [editStatus, setEditStatus] = useState('Menunggu Verifikasi');
-  const [editNotes, setEditNotes] = useState('');
+  const [editForm, setEditForm] = useState(null);
+
+  // Offline Counter Registration Modal
+  const [offlineModalOpen, setOfflineModalOpen] = useState(false);
+  const [offlineForm, setOfflineForm] = useState(INITIAL_OFFLINE_FORM);
+
+  // Official Copy Print / PDF Modal
+  const [packetModal, setPacketModal] = useState(null);
+  const [loadingPacketId, setLoadingPacketId] = useState(null);
+  const [downloadingPdf, setDownloadingPdf] = useState(false);
+
+  // Delete Modal
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [toast, setToast] = useState(null);
 
@@ -53,15 +120,42 @@ export default function ManajemenPPDBPage() {
   });
 
   const updateMutation = useMutation({
-    mutationFn: ({ id, status, notes }) => updatePPDBStatus(id, { status, notes }),
+    mutationFn: ({ id, payload }) => updatePPDBRecord(id, payload),
     onSuccess: (res) => {
-      if (res.success) {
+      if (res?.success) {
         queryClient.invalidateQueries({ queryKey: ['ppdb-list'] });
         queryClient.invalidateQueries({ queryKey: ['dashboard-stats'] });
         setSelectedItem(null);
-        setToast({ message: res.message || 'Status pendaftaran diperbarui.', type: 'success' });
+        setEditForm(null);
+        setToast({ message: res.message || 'Data pendaftar berhasil diperbarui.', type: 'success' });
       } else {
-        setToast({ message: res.error || 'Gagal memperbarui status.', type: 'error' });
+        setToast({ message: res?.error || 'Gagal memperbarui data.', type: 'error' });
+      }
+    },
+  });
+
+  const offlineMutation = useMutation({
+    mutationFn: (payload) => submitOfflinePPDB(payload),
+    onSuccess: (res) => {
+      if (res?.success && res?.record) {
+        queryClient.invalidateQueries({ queryKey: ['ppdb-list'] });
+        queryClient.invalidateQueries({ queryKey: ['dashboard-stats'] });
+        setOfflineModalOpen(false);
+        setOfflineForm(INITIAL_OFFLINE_FORM);
+        setToast({
+          message: `Pendaftaran loket offline ${res.record.name} (${res.record.regNumber}) tersimpan. Berkas siap dicetak.`,
+          type: 'success',
+        });
+        // Immediately open printable / downloadable copy modal for the walk-in student
+        setPacketModal({
+          record: res.record,
+          feeBreakdown: res.feeBreakdown,
+          ppdbMeta: res.ppdbMeta,
+          packetToken: res.packetToken || null,
+          isCopy: false,
+        });
+      } else {
+        setToast({ message: res?.error || 'Gagal menyimpan pendaftaran loket offline.', type: 'error' });
       }
     },
   });
@@ -69,47 +163,108 @@ export default function ManajemenPPDBPage() {
   const deleteMutation = useMutation({
     mutationFn: (id) => deletePPDB(id),
     onSuccess: (res) => {
-      if (res.success) {
+      if (res?.success) {
         queryClient.invalidateQueries({ queryKey: ['ppdb-list'] });
         queryClient.invalidateQueries({ queryKey: ['dashboard-stats'] });
         setDeleteTarget(null);
         setToast({ message: res.message || 'Data pendaftaran dihapus.', type: 'success' });
       } else {
-        setToast({ message: res.error || 'Gagal menghapus data.', type: 'error' });
+        setToast({ message: res?.error || 'Gagal menghapus data.', type: 'error' });
       }
     },
   });
 
   const majors = useMemo(() => {
-    const set = new Set(ppdbList.map(i => i.majorChoice).filter(Boolean));
+    const set = new Set([...MAJOR_OPTIONS, ...ppdbList.map((i) => i.majorChoice).filter(Boolean)]);
     return ['Semua', ...Array.from(set)];
   }, [ppdbList]);
 
   const filteredList = useMemo(() => {
     const q = search.trim().toLowerCase();
-    return ppdbList.filter(item => {
+    return ppdbList.filter((item) => {
+      const src = item.source || 'Online';
       const matchStatus = statusFilter === 'Semua' || item.status === statusFilter;
       const matchMajor = majorFilter === 'Semua' || item.majorChoice === majorFilter;
-      const matchQuery = !q
-        || (item.name || '').toLowerCase().includes(q)
-        || (item.regNumber || '').toLowerCase().includes(q)
-        || (item.nisn || '').toLowerCase().includes(q)
-        || (item.schoolOrigin || '').toLowerCase().includes(q);
-      return matchStatus && matchMajor && matchQuery;
+      const matchSource = sourceFilter === 'Semua' || src === sourceFilter;
+      const matchQuery =
+        !q ||
+        (item.name || '').toLowerCase().includes(q) ||
+        (item.regNumber || '').toLowerCase().includes(q) ||
+        (item.schoolOrigin || '').toLowerCase().includes(q) ||
+        (item.phoneStudent || '').toLowerCase().includes(q);
+      return matchStatus && matchMajor && matchSource && matchQuery;
     });
-  }, [ppdbList, search, statusFilter, majorFilter]);
+  }, [ppdbList, search, statusFilter, majorFilter, sourceFilter]);
 
-  const summary = useMemo(() => ({
-    total: ppdbList.length,
-    pending: ppdbList.filter(i => i.status === 'Menunggu Verifikasi').length,
-    accepted: ppdbList.filter(i => i.status === 'Diterima').length,
-    other: ppdbList.filter(i => i.status === 'Cadangan' || i.status === 'Ditolak').length,
-  }), [ppdbList]);
+  const summary = useMemo(
+    () => ({
+      total: ppdbList.length,
+      online: ppdbList.filter((i) => (i.source || 'Online') === 'Online').length,
+      offline: ppdbList.filter((i) => i.source === 'Offline').length,
+      accepted: ppdbList.filter((i) => i.status === 'Diterima').length,
+    }),
+    [ppdbList]
+  );
 
   const openDetailModal = (item) => {
     setSelectedItem(item);
-    setEditStatus(item.status || 'Menunggu Verifikasi');
-    setEditNotes(item.notes || '');
+    setEditForm({
+      name: item.name || '',
+      gender: item.gender || 'L',
+      schoolOrigin: item.schoolOrigin || '',
+      majorChoice: item.majorChoice || 'TKR',
+      track: item.track || 'Reguler',
+      phoneStudent: item.phoneStudent || '',
+      phoneParent: item.phoneParent || '',
+      address: item.address || '',
+      status: item.status || 'Menunggu Verifikasi',
+      notes: item.notes || '',
+    });
+  };
+
+  const handleOpenPrintPacket = async (item) => {
+    setLoadingPacketId(item.id);
+    const res = await getAdminPPDBPacket(item.id);
+    setLoadingPacketId(null);
+    if (res?.success && res?.record) {
+      setPacketModal({
+        record: res.record,
+        feeBreakdown: res.feeBreakdown,
+        ppdbMeta: res.ppdbMeta,
+        packetToken: res.packetToken || null,
+        isCopy: true,
+      });
+    } else {
+      setToast({ message: res?.error || 'Gagal memuat berkas cetak pendaftar.', type: 'error' });
+    }
+  };
+
+  const handleDownloadPacketPdf = async () => {
+    if (!packetModal?.record) return;
+    setDownloadingPdf(true);
+    try {
+      await downloadPpdbPacketPdf({
+        record: packetModal.record,
+        feeBreakdown: packetModal.feeBreakdown,
+        ppdbMeta: packetModal.ppdbMeta,
+        packetToken: packetModal.packetToken,
+        isCopy: Boolean(packetModal.isCopy),
+      });
+      setToast({ message: 'Berkas PDF salinan resmi berhasil diunduh.', type: 'success' });
+    } catch {
+      setToast({ message: 'Gagal membuat file PDF.', type: 'error' });
+    } finally {
+      setDownloadingPdf(false);
+    }
+  };
+
+  const handleOfflineSubmit = (e) => {
+    e.preventDefault();
+    if (!offlineForm.name.trim() || !offlineForm.schoolOrigin.trim()) {
+      setToast({ message: 'Nama lengkap dan asal sekolah wajib diisi.', type: 'error' });
+      return;
+    }
+    offlineMutation.mutate(offlineForm);
   };
 
   const handleExportExcel = async () => {
@@ -120,15 +275,14 @@ export default function ManajemenPPDBPage() {
     const rows = filteredList.map((item, idx) => ({
       No: idx + 1,
       'No. Pendaftaran': item.regNumber,
+      Sumber: item.source || 'Online',
       'Nama Lengkap': item.name,
-      NISN: item.nisn || '-',
       'L/P': item.gender,
       'Asal Sekolah': item.schoolOrigin || '-',
       'Pilihan Jurusan': item.majorChoice,
       Jalur: item.track,
-      'HP Siswa': item.phoneStudent || '-',
-      'HP Orang Tua': item.phoneParent || '-',
-      Email: item.email || '-',
+      'WA Siswa': item.phoneStudent || '-',
+      'WA Orang Tua': item.phoneParent || '-',
       Alamat: item.address || '-',
       Status: item.status,
       Catatan: item.notes || '-',
@@ -142,211 +296,592 @@ export default function ManajemenPPDBPage() {
   };
 
   return (
-    <div style={{ animation: 'fadeIn 250ms ease' }}>
+    <div style={{ animation: 'fadeIn 220ms ease' }}>
       {toast && <Toast message={toast.message} type={toast.type} onClose={() => setToast(null)} />}
 
       {/* Header */}
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: 'var(--space-4)', marginBottom: 'var(--space-6)' }}>
+      <div
+        className="ppdb-no-print"
+        style={{
+          display: 'flex',
+          justifyContent: 'space-between',
+          alignItems: 'flex-start',
+          flexWrap: 'wrap',
+          gap: '16px',
+          marginBottom: '24px',
+        }}
+      >
         <div>
-          <h1 style={{ fontSize: 'var(--font-size-2xl)', fontWeight: 'var(--font-weight-bold)', color: 'var(--color-text)', marginBottom: '4px' }}>
-            Verifikasi Pendaftaran PPDB
+          <h1 style={{ fontSize: 'var(--font-size-2xl)', fontWeight: 800, color: '#0F254A', marginBottom: '4px' }}>
+            Loket & Verifikasi PPDB
           </h1>
-          <p style={{ fontSize: 'var(--font-size-sm)', color: 'var(--color-text-secondary)' }}>
-            Pantau formulir pendaftaran calon peserta didik baru, perbarui status verifikasi, dan ekspor data ke Excel.
+          <p style={{ fontSize: 'var(--font-size-sm)', color: 'var(--color-text-secondary)', margin: 0 }}>
+            Satu database pendaftar Online & Loket Offline. Cari berdasarkan Nama atau Nomor Pendaftaran untuk cetak salinan resmi.
           </p>
         </div>
-        <Button variant="secondary" onClick={handleExportExcel}>Ekspor Excel (.xlsx)</Button>
+
+        <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
+          <Button variant="secondary" onClick={handleExportExcel}>
+            Ekspor Excel (.xlsx)
+          </Button>
+          <Button onClick={() => setOfflineModalOpen(true)}>
+            + Daftar Offline (Loket)
+          </Button>
+        </div>
       </div>
 
-      {/* KPI Cards */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 'var(--space-4)', marginBottom: 'var(--space-6)' }}>
+      {/* KPI Summary Strip */}
+      <div
+        className="ppdb-no-print"
+        style={{
+          display: 'grid',
+          gridTemplateColumns: 'repeat(auto-fit, minmax(175px, 1fr))',
+          gap: '14px',
+          marginBottom: '20px',
+        }}
+      >
         {[
-          { label: 'Total Pendaftar', value: summary.total, color: 'var(--color-primary)' },
-          { label: 'Menunggu Verifikasi', value: summary.pending, color: '#D97706' },
-          { label: 'Diterima', value: summary.accepted, color: '#059669' },
-          { label: 'Cadangan / Ditolak', value: summary.other, color: '#64748B' },
-        ].map(stat => (
-          <div key={stat.label} style={{ ...cardStyle, padding: 'var(--space-5)' }}>
-            <div style={{ fontSize: 'var(--font-size-xs)', color: 'var(--color-text-muted)', fontWeight: 600, marginBottom: '8px' }}>
+          { label: 'Total Pendaftar', value: summary.total, color: '#1D4ED8' },
+          { label: 'Daftar Online', value: summary.online, color: '#0F254A' },
+          { label: 'Loket Offline', value: summary.offline, color: '#0369A1' },
+          { label: 'Status Diterima', value: summary.accepted, color: '#059669' },
+        ].map((stat) => (
+          <div key={stat.label} style={{ ...cardStyle, padding: '18px 20px' }}>
+            <div style={{ fontSize: '0.76rem', color: '#64748B', fontWeight: 600, marginBottom: '6px' }}>
               {stat.label}
             </div>
-            <div style={{ fontSize: 'var(--font-size-2xl)', fontWeight: 800, color: stat.color, fontVariantNumeric: 'tabular-nums' }}>
+            <div style={{ fontSize: '1.65rem', fontWeight: 800, color: stat.color, fontVariantNumeric: 'tabular-nums' }}>
               {isLoading ? '—' : stat.value}
             </div>
           </div>
         ))}
       </div>
 
-      {/* Filter Bar */}
-      <div style={{ ...cardStyle, padding: 'var(--space-4)', marginBottom: 'var(--space-5)', display: 'flex', flexWrap: 'wrap', gap: 'var(--space-3)', alignItems: 'center', justifyContent: 'space-between' }}>
+      {/* Search & Filters */}
+      <div
+        className="ppdb-no-print"
+        style={{
+          ...cardStyle,
+          padding: '14px 16px',
+          marginBottom: '18px',
+          display: 'flex',
+          flexWrap: 'wrap',
+          gap: '10px',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+        }}
+      >
         <input
           type="text"
-          placeholder="Cari nama, no. pendaftaran, NISN, asal sekolah..."
+          placeholder="Cari nama siswa atau nomor pendaftaran (tanpa perlu scan)..."
           value={search}
           onChange={(e) => setSearch(e.target.value)}
-          style={{ ...inputStyle, maxWidth: '340px' }}
+          style={{ ...inputStyle, maxWidth: '380px' }}
         />
-        <div style={{ display: 'flex', gap: 'var(--space-2)', flexWrap: 'wrap' }}>
+        <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+          <select
+            value={sourceFilter}
+            onChange={(e) => setSourceFilter(e.target.value)}
+            style={{ ...inputStyle, width: 'auto', minWidth: '132px' }}
+            aria-label="Filter sumber pendaftaran"
+          >
+            <option value="Semua">Semua Sumber</option>
+            <option value="Online">Online (Web)</option>
+            <option value="Offline">Offline (Loket)</option>
+          </select>
           <select
             value={statusFilter}
             onChange={(e) => setStatusFilter(e.target.value)}
-            style={{ ...inputStyle, width: 'auto', minWidth: '175px' }}
+            style={{ ...inputStyle, width: 'auto', minWidth: '165px' }}
             aria-label="Filter status PPDB"
           >
             <option value="Semua">Semua Status</option>
-            {STATUS_OPTIONS.map(s => <option key={s.value} value={s.value}>{s.value}</option>)}
+            {STATUS_OPTIONS.map((s) => (
+              <option key={s.value} value={s.value}>{s.value}</option>
+            ))}
           </select>
           <select
             value={majorFilter}
             onChange={(e) => setMajorFilter(e.target.value)}
-            style={{ ...inputStyle, width: 'auto', minWidth: '140px' }}
+            style={{ ...inputStyle, width: 'auto', minWidth: '135px' }}
             aria-label="Filter jurusan PPDB"
           >
-            {majors.map(m => <option key={m} value={m}>{m === 'Semua' ? 'Semua Jurusan' : m}</option>)}
+            {majors.map((m) => (
+              <option key={m} value={m}>{m === 'Semua' ? 'Semua Jurusan' : m}</option>
+            ))}
           </select>
         </div>
       </div>
 
       {/* Table */}
-      <div style={{ ...cardStyle, overflow: 'hidden' }}>
+      <div className="ppdb-no-print" style={{ ...cardStyle, overflow: 'hidden' }}>
         <div style={{ overflowX: 'auto' }}>
-          <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 'var(--font-size-sm)' }}>
+          <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.86rem' }}>
             <thead>
-              <tr style={{ background: 'var(--color-bg)', borderBottom: '1px solid var(--color-border)', textAlign: 'left' }}>
-                <th style={{ padding: '12px 16px', fontWeight: 600, color: 'var(--color-text-secondary)' }}>No. Daftar</th>
-                <th style={{ padding: '12px 16px', fontWeight: 600, color: 'var(--color-text-secondary)' }}>Calon Siswa</th>
-                <th style={{ padding: '12px 16px', fontWeight: 600, color: 'var(--color-text-secondary)' }}>Asal Sekolah</th>
-                <th style={{ padding: '12px 16px', fontWeight: 600, color: 'var(--color-text-secondary)' }}>Jurusan · Jalur</th>
-                <th style={{ padding: '12px 16px', fontWeight: 600, color: 'var(--color-text-secondary)' }}>Status</th>
-                <th style={{ padding: '12px 16px', fontWeight: 600, color: 'var(--color-text-secondary)', textAlign: 'right' }}>Aksi</th>
+              <tr style={{ background: '#F8FAFC', borderBottom: '1px solid #E2E8F0', textAlign: 'left' }}>
+                <th style={{ padding: '12px 14px', fontWeight: 700, color: '#475569' }}>No. Daftar</th>
+                <th style={{ padding: '12px 14px', fontWeight: 700, color: '#475569' }}>Calon Siswa</th>
+                <th style={{ padding: '12px 14px', fontWeight: 700, color: '#475569' }}>Asal Sekolah</th>
+                <th style={{ padding: '12px 14px', fontWeight: 700, color: '#475569' }}>Jurusan · Sumber</th>
+                <th style={{ padding: '12px 14px', fontWeight: 700, color: '#475569' }}>Status</th>
+                <th style={{ padding: '12px 14px', fontWeight: 700, color: '#475569', textAlign: 'right' }}>Aksi</th>
               </tr>
             </thead>
             <tbody>
               {isLoading ? (
                 Array.from({ length: 4 }).map((_, i) => (
-                  <tr key={i} style={{ borderBottom: '1px solid var(--color-border-light)' }}>
+                  <tr key={i} style={{ borderBottom: '1px solid #F1F5F9' }}>
                     <td colSpan={6} style={{ padding: '16px' }}>
-                      <div style={{ height: '18px', borderRadius: '6px', background: 'var(--color-border-light)', width: '75%' }} />
+                      <div style={{ height: '16px', borderRadius: '6px', background: '#F1F5F9', width: '70%' }} />
                     </td>
                   </tr>
                 ))
               ) : filteredList.length === 0 ? (
                 <tr>
-                  <td colSpan={6} style={{ padding: '40px 16px', textAlign: 'center', color: 'var(--color-text-muted)' }}>
-                    Belum ada data pendaftar PPDB yang sesuai filter.
+                  <td colSpan={6} style={{ padding: '40px 16px', textAlign: 'center', color: '#64748B' }}>
+                    Belum ada data pendaftar PPDB yang cocok dengan pencarian.
                   </td>
                 </tr>
               ) : (
-                filteredList.map(item => (
-                  <tr key={item.id} style={{ borderBottom: '1px solid var(--color-border-light)' }}>
-                    <td style={{ padding: '14px 16px', fontFamily: 'monospace', fontWeight: 600, color: 'var(--color-primary)', fontVariantNumeric: 'tabular-nums' }}>
-                      {item.regNumber}
-                    </td>
-                    <td style={{ padding: '14px 16px' }}>
-                      <div style={{ fontWeight: 600, color: 'var(--color-text)' }}>{item.name}</div>
-                      <div style={{ fontSize: 'var(--font-size-xs)', color: 'var(--color-text-muted)', fontVariantNumeric: 'tabular-nums' }}>
-                        NISN: {item.nisn || '—'} · {item.gender === 'P' ? 'Perempuan' : 'Laki-laki'}
-                      </div>
-                    </td>
-                    <td style={{ padding: '14px 16px', color: 'var(--color-text-secondary)' }}>
-                      {item.schoolOrigin || '—'}
-                    </td>
-                    <td style={{ padding: '14px 16px', color: 'var(--color-text-secondary)' }}>
-                      <span style={{ fontWeight: 600, color: 'var(--color-text)' }}>{item.majorChoice}</span>
-                      <span style={{ color: 'var(--color-text-muted)' }}> · {item.track}</span>
-                    </td>
-                    <td style={{ padding: '14px 16px' }}>
-                      <Badge variant={getStatusVariant(item.status)}>{item.status}</Badge>
-                    </td>
-                    <td style={{ padding: '14px 16px', textAlign: 'right' }}>
-                      <div style={{ display: 'inline-flex', gap: '8px' }}>
-                        <Button variant="secondary" size="xs" onClick={() => openDetailModal(item)}>
-                          Verifikasi
-                        </Button>
-                        <Button variant="danger" size="xs" onClick={() => setDeleteTarget(item)}>
-                          Hapus
-                        </Button>
-                      </div>
-                    </td>
-                  </tr>
-                ))
+                filteredList.map((item) => {
+                  const source = item.source || 'Online';
+                  return (
+                    <tr key={item.id} style={{ borderBottom: '1px solid #F1F5F9' }}>
+                      <td
+                        style={{
+                          padding: '13px 14px',
+                          fontFamily: 'monospace',
+                          fontWeight: 700,
+                          color: '#1D4ED8',
+                          fontVariantNumeric: 'tabular-nums',
+                          whiteSpace: 'nowrap',
+                        }}
+                      >
+                        {item.regNumber}
+                      </td>
+                      <td style={{ padding: '13px 14px' }}>
+                        <div style={{ fontWeight: 700, color: '#0F172A' }}>{item.name}</div>
+                        <div style={{ fontSize: '0.76rem', color: '#64748B', fontVariantNumeric: 'tabular-nums' }}>
+                          {item.gender === 'P' ? 'Perempuan' : 'Laki-laki'} · WA {item.phoneStudent || '—'}
+                        </div>
+                      </td>
+                      <td style={{ padding: '13px 14px', color: '#475569' }}>
+                        {item.schoolOrigin || '—'}
+                      </td>
+                      <td style={{ padding: '13px 14px' }}>
+                        <div style={{ fontWeight: 700, color: '#0F172A' }}>
+                          {item.majorChoice} <span style={{ fontWeight: 500, color: '#64748B' }}>· {item.track}</span>
+                        </div>
+                        <div
+                          style={{
+                            fontSize: '0.74rem',
+                            fontWeight: 600,
+                            color: source === 'Offline' ? '#0369A1' : '#64748B',
+                            marginTop: '2px',
+                          }}
+                        >
+                          {source === 'Offline' ? 'Loket Offline' : 'Daftar Online'}
+                        </div>
+                      </td>
+                      <td style={{ padding: '13px 14px' }}>
+                        <Badge variant={getStatusVariant(item.status)}>{item.status}</Badge>
+                      </td>
+                      <td style={{ padding: '13px 14px', textAlign: 'right', whiteSpace: 'nowrap' }}>
+                        <div style={{ display: 'inline-flex', gap: '6px', flexWrap: 'wrap', justifyContent: 'flex-end' }}>
+                          <Button
+                            variant="outline"
+                            size="xs"
+                            loading={loadingPacketId === item.id}
+                            onClick={() => handleOpenPrintPacket(item)}
+                          >
+                            Cetak / PDF
+                          </Button>
+                          <Button variant="secondary" size="xs" onClick={() => openDetailModal(item)}>
+                            Detail / Edit
+                          </Button>
+                          <Button variant="danger" size="xs" onClick={() => setDeleteTarget(item)}>
+                            Hapus
+                          </Button>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })
               )}
             </tbody>
           </table>
         </div>
       </div>
 
-      {/* Verification Detail Modal */}
+      {/* ── MODAL 1: INPUT LOKET OFFLINE ── */}
       <Modal
-        isOpen={Boolean(selectedItem)}
-        onClose={() => setSelectedItem(null)}
-        title={`Verifikasi PPDB — ${selectedItem?.regNumber || ''}`}
-        size="md"
+        isOpen={offlineModalOpen}
+        onClose={() => setOfflineModalOpen(false)}
+        title="Pendaftaran Loket Offline (Sekolah)"
+        size="lg"
       >
-        {selectedItem && (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-4)' }}>
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px', padding: '14px', borderRadius: 'var(--radius-lg)', background: 'var(--color-bg)', fontSize: 'var(--font-size-xs)' }}>
-              <div><span style={{ color: 'var(--color-text-muted)' }}>Nama:</span><div style={{ fontWeight: 700, color: 'var(--color-text)', marginTop: '2px' }}>{selectedItem.name}</div></div>
-              <div><span style={{ color: 'var(--color-text-muted)' }}>NISN:</span><div style={{ fontWeight: 600, fontVariantNumeric: 'tabular-nums', marginTop: '2px' }}>{selectedItem.nisn || '—'}</div></div>
-              <div><span style={{ color: 'var(--color-text-muted)' }}>Asal Sekolah:</span><div style={{ fontWeight: 600, marginTop: '2px' }}>{selectedItem.schoolOrigin || '—'}</div></div>
-              <div><span style={{ color: 'var(--color-text-muted)' }}>Pilihan Jurusan:</span><div style={{ fontWeight: 700, color: 'var(--color-primary)', marginTop: '2px' }}>{selectedItem.majorChoice} · {selectedItem.track}</div></div>
-              <div><span style={{ color: 'var(--color-text-muted)' }}>HP Siswa:</span><div style={{ fontVariantNumeric: 'tabular-nums', marginTop: '2px' }}>{selectedItem.phoneStudent || '—'}</div></div>
-              <div><span style={{ color: 'var(--color-text-muted)' }}>HP Orang Tua:</span><div style={{ fontVariantNumeric: 'tabular-nums', marginTop: '2px' }}>{selectedItem.phoneParent || '—'}</div></div>
-              <div style={{ gridColumn: '1 / -1' }}><span style={{ color: 'var(--color-text-muted)' }}>Alamat:</span><div style={{ marginTop: '2px' }}>{selectedItem.address || '—'}</div></div>
+        <form onSubmit={handleOfflineSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
+          <p style={{ margin: 0, fontSize: '0.84rem', color: '#475569', lineHeight: 1.55 }}>
+            Data siswa yang mendaftar langsung di sekolah akan disimpan ke database yang sama dengan tag <strong>Loket Offline</strong>, lalu berkas bukti & rincian biaya langsung siap dicetak.
+          </p>
+
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: '12px' }}>
+            <div style={{ gridColumn: '1 / -1' }}>
+              <label style={labelStyle}>Nama Lengkap Calon Siswa *</label>
+              <input
+                type="text"
+                required
+                value={offlineForm.name}
+                onChange={(e) => setOfflineForm((p) => ({ ...p, name: e.target.value }))}
+                placeholder="Sesuai Ijazah / KK"
+                style={inputStyle}
+              />
             </div>
 
             <div>
-              <label style={{ display: 'block', fontSize: 'var(--font-size-xs)', fontWeight: 600, color: 'var(--color-text-secondary)', marginBottom: '6px' }}>
-                Status Verifikasi
-              </label>
+              <label style={labelStyle}>Jenis Kelamin *</label>
               <select
-                value={editStatus}
-                onChange={(e) => setEditStatus(e.target.value)}
+                value={offlineForm.gender}
+                onChange={(e) => setOfflineForm((p) => ({ ...p, gender: e.target.value }))}
                 style={inputStyle}
               >
-                {STATUS_OPTIONS.map(s => <option key={s.value} value={s.value}>{s.value}</option>)}
+                <option value="L">Laki-laki</option>
+                <option value="P">Perempuan</option>
               </select>
             </div>
 
             <div>
-              <label style={{ display: 'block', fontSize: 'var(--font-size-xs)', fontWeight: 600, color: 'var(--color-text-secondary)', marginBottom: '6px' }}>
-                Catatan Panitia (Opsional)
-              </label>
+              <label style={labelStyle}>Asal Sekolah (SMP / MTs) *</label>
+              <input
+                type="text"
+                required
+                value={offlineForm.schoolOrigin}
+                onChange={(e) => setOfflineForm((p) => ({ ...p, schoolOrigin: e.target.value }))}
+                placeholder="Contoh: SMPN 1 Bangsri"
+                style={inputStyle}
+              />
+            </div>
+
+            <div>
+              <label style={labelStyle}>Pilihan Jurusan *</label>
+              <select
+                value={offlineForm.majorChoice}
+                onChange={(e) => setOfflineForm((p) => ({ ...p, majorChoice: e.target.value }))}
+                style={inputStyle}
+              >
+                {MAJOR_OPTIONS.map((m) => (
+                  <option key={m} value={m}>{m}</option>
+                ))}
+              </select>
+            </div>
+
+            <div>
+              <label style={labelStyle}>Jalur Pendaftaran</label>
+              <select
+                value={offlineForm.track}
+                onChange={(e) => setOfflineForm((p) => ({ ...p, track: e.target.value }))}
+                style={inputStyle}
+              >
+                {TRACK_OPTIONS.map((t) => (
+                  <option key={t} value={t}>{t}</option>
+                ))}
+              </select>
+            </div>
+
+            <div>
+              <label style={labelStyle}>No. WA Siswa *</label>
+              <input
+                type="tel"
+                required
+                value={offlineForm.phoneStudent}
+                onChange={(e) => setOfflineForm((p) => ({ ...p, phoneStudent: e.target.value }))}
+                placeholder="0812..."
+                style={inputStyle}
+              />
+            </div>
+
+            <div>
+              <label style={labelStyle}>No. WA Orang Tua / Wali *</label>
+              <input
+                type="tel"
+                required
+                value={offlineForm.phoneParent}
+                onChange={(e) => setOfflineForm((p) => ({ ...p, phoneParent: e.target.value }))}
+                placeholder="0852..."
+                style={inputStyle}
+              />
+            </div>
+
+            <div style={{ gridColumn: '1 / -1' }}>
+              <label style={labelStyle}>Alamat Singkat *</label>
               <textarea
-                rows={3}
-                value={editNotes}
-                onChange={(e) => setEditNotes(e.target.value)}
-                placeholder="Contoh: Berkas KK & ijazah sudah diverifikasi lengkap."
+                rows={2}
+                required
+                value={offlineForm.address}
+                onChange={(e) => setOfflineForm((p) => ({ ...p, address: e.target.value }))}
+                placeholder="Desa, RT/RW, Kecamatan"
                 style={{ ...inputStyle, resize: 'vertical' }}
               />
             </div>
 
-            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 'var(--space-2)' }}>
-              <Button variant="ghost" onClick={() => setSelectedItem(null)}>Tutup</Button>
+            <div style={{ gridColumn: '1 / -1' }}>
+              <label style={labelStyle}>Catatan Panitia (Opsional)</label>
+              <input
+                type="text"
+                value={offlineForm.notes}
+                onChange={(e) => setOfflineForm((p) => ({ ...p, notes: e.target.value }))}
+                placeholder="Mis. Diantar orang tua langsung ke loket"
+                style={inputStyle}
+              />
+            </div>
+          </div>
+
+          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px', paddingTop: '8px' }}>
+            <Button type="button" variant="ghost" onClick={() => setOfflineModalOpen(false)}>
+              Batal
+            </Button>
+            <Button type="submit" loading={offlineMutation.isPending}>
+              Simpan & Buka Berkas Cetak
+            </Button>
+          </div>
+        </form>
+      </Modal>
+
+      {/* ── MODAL 2: DETAIL, KOREKSI & VERIFIKASI ── */}
+      <Modal
+        isOpen={Boolean(selectedItem && editForm)}
+        onClose={() => {
+          setSelectedItem(null);
+          setEditForm(null);
+        }}
+        title={`Detail & Koreksi PPDB — ${selectedItem?.regNumber || ''}`}
+        size="lg"
+      >
+        {selectedItem && editForm && (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: '12px' }}>
+              <div>
+                <label style={labelStyle}>Nama Lengkap</label>
+                <input
+                  type="text"
+                  value={editForm.name}
+                  onChange={(e) => setEditForm((p) => ({ ...p, name: e.target.value }))}
+                  style={inputStyle}
+                />
+              </div>
+              <div>
+                <label style={labelStyle}>Asal Sekolah</label>
+                <input
+                  type="text"
+                  value={editForm.schoolOrigin}
+                  onChange={(e) => setEditForm((p) => ({ ...p, schoolOrigin: e.target.value }))}
+                  style={inputStyle}
+                />
+              </div>
+              <div>
+                <label style={labelStyle}>Pilihan Jurusan</label>
+                <select
+                  value={editForm.majorChoice}
+                  onChange={(e) => setEditForm((p) => ({ ...p, majorChoice: e.target.value }))}
+                  style={inputStyle}
+                >
+                  {MAJOR_OPTIONS.map((m) => (
+                    <option key={m} value={m}>{m}</option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label style={labelStyle}>Jalur Pendaftaran</label>
+                <select
+                  value={editForm.track}
+                  onChange={(e) => setEditForm((p) => ({ ...p, track: e.target.value }))}
+                  style={inputStyle}
+                >
+                  {TRACK_OPTIONS.map((t) => (
+                    <option key={t} value={t}>{t}</option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label style={labelStyle}>WA Siswa</label>
+                <input
+                  type="text"
+                  value={editForm.phoneStudent}
+                  onChange={(e) => setEditForm((p) => ({ ...p, phoneStudent: e.target.value }))}
+                  style={inputStyle}
+                />
+              </div>
+              <div>
+                <label style={labelStyle}>WA Orang Tua</label>
+                <input
+                  type="text"
+                  value={editForm.phoneParent}
+                  onChange={(e) => setEditForm((p) => ({ ...p, phoneParent: e.target.value }))}
+                  style={inputStyle}
+                />
+              </div>
+              <div style={{ gridColumn: '1 / -1' }}>
+                <label style={labelStyle}>Alamat</label>
+                <input
+                  type="text"
+                  value={editForm.address}
+                  onChange={(e) => setEditForm((p) => ({ ...p, address: e.target.value }))}
+                  style={inputStyle}
+                />
+              </div>
+              <div>
+                <label style={labelStyle}>Status Verifikasi</label>
+                <select
+                  value={editForm.status}
+                  onChange={(e) => setEditForm((p) => ({ ...p, status: e.target.value }))}
+                  style={inputStyle}
+                >
+                  {STATUS_OPTIONS.map((s) => (
+                    <option key={s.value} value={s.value}>{s.value}</option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label style={labelStyle}>Catatan Panitia</label>
+                <input
+                  type="text"
+                  value={editForm.notes}
+                  onChange={(e) => setEditForm((p) => ({ ...p, notes: e.target.value }))}
+                  placeholder="Contoh: Berkas KK & ijazah lengkap"
+                  style={inputStyle}
+                />
+              </div>
+            </div>
+
+            <div
+              style={{
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'center',
+                flexWrap: 'wrap',
+                gap: '10px',
+                paddingTop: '10px',
+                borderTop: '1px solid #E2E8F0',
+              }}
+            >
               <Button
-                loading={updateMutation.isPending}
-                onClick={() => updateMutation.mutate({ id: selectedItem.id, status: editStatus, notes: editNotes })}
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => {
+                  const target = selectedItem;
+                  setSelectedItem(null);
+                  setEditForm(null);
+                  handleOpenPrintPacket(target);
+                }}
               >
-                Simpan Verifikasi
+                Cetak Salinan Berkas
               </Button>
+              <div style={{ display: 'flex', gap: '8px' }}>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  onClick={() => {
+                    setSelectedItem(null);
+                    setEditForm(null);
+                  }}
+                >
+                  Tutup
+                </Button>
+                <Button
+                  type="button"
+                  loading={updateMutation.isPending}
+                  onClick={() =>
+                    updateMutation.mutate({
+                      id: selectedItem.id,
+                      payload: editForm,
+                    })
+                  }
+                >
+                  Simpan Perubahan
+                </Button>
+              </div>
             </div>
           </div>
         )}
       </Modal>
 
-      {/* Delete Confirmation */}
+      {/* ── MODAL 3: CETAK / UNDUH PDF SALINAN RESMI ── */}
+      <Modal
+        isOpen={Boolean(packetModal)}
+        onClose={() => setPacketModal(null)}
+        title={`Berkas Resmi PPDB — ${packetModal?.record?.regNumber || ''}`}
+        size="xl"
+      >
+        {packetModal && (
+          <div>
+            <div
+              className="ppdb-no-print"
+              style={{
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'center',
+                flexWrap: 'wrap',
+                gap: '10px',
+                paddingBottom: '14px',
+                marginBottom: '16px',
+                borderBottom: '1px solid #E2E8F0',
+              }}
+            >
+              <div style={{ fontSize: '0.84rem', color: '#475569' }}>
+                Siap dicetak langsung di loket atau diunduh dalam format PDF A4.
+              </div>
+              <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+                <Button
+                  type="button"
+                  size="sm"
+                  loading={downloadingPdf}
+                  onClick={handleDownloadPacketPdf}
+                >
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+                    <DownloadIcon />
+                    Unduh PDF A4
+                  </span>
+                </Button>
+                <Button type="button" variant="outline" size="sm" onClick={() => window.print()}>
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+                    <PrintIcon />
+                    Cetak Sekarang
+                  </span>
+                </Button>
+              </div>
+            </div>
+
+            <div style={{ maxHeight: '70vh', overflowY: 'auto' }}>
+              <PpdbDocumentSheet
+                record={packetModal.record}
+                feeBreakdown={packetModal.feeBreakdown}
+                ppdbMeta={packetModal.ppdbMeta}
+                packetToken={packetModal.packetToken}
+                isCopy={Boolean(packetModal.isCopy)}
+              />
+            </div>
+          </div>
+        )}
+      </Modal>
+
+      {/* ── MODAL 4: KONFIRMASI HAPUS ── */}
       <Modal
         isOpen={Boolean(deleteTarget)}
         onClose={() => setDeleteTarget(null)}
         title="Hapus Data Pendaftar"
         size="sm"
       >
-        <p style={{ fontSize: 'var(--font-size-sm)', color: 'var(--color-text-secondary)', marginBottom: 'var(--space-5)', lineHeight: 1.6 }}>
+        <p style={{ fontSize: 'var(--font-size-sm)', color: 'var(--color-text-secondary)', marginBottom: '20px', lineHeight: 1.6 }}>
           Hapus data pendaftaran <strong>{deleteTarget?.name}</strong> ({deleteTarget?.regNumber}) secara permanen?
         </p>
-        <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 'var(--space-2)' }}>
+        <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px' }}>
           <Button variant="ghost" onClick={() => setDeleteTarget(null)}>Batal</Button>
-          <Button variant="danger" loading={deleteMutation.isPending} onClick={() => deleteTarget && deleteMutation.mutate(deleteTarget.id)}>
+          <Button
+            variant="danger"
+            loading={deleteMutation.isPending}
+            onClick={() => deleteTarget && deleteMutation.mutate(deleteTarget.id)}
+          >
             Ya, Hapus
           </Button>
         </div>

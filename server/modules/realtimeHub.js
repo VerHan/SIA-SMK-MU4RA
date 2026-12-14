@@ -255,9 +255,23 @@ export function createRealtimeHub({
     return { activeConnections: subscribers.size };
   }
 
+  function isServerlessRuntime() {
+    if (process.env.ENABLE_SERVERLESS_SSE === 'true') return false;
+    return Boolean(
+      process.env.VERCEL === '1' ||
+      process.env.VERCEL === 'true' ||
+      process.env.AWS_LAMBDA_FUNCTION_NAME
+    );
+  }
+
   function createRouter() {
     const router = express.Router();
     router.get('/events/stream', requireAuth, (req, res) => {
+      if (isServerlessRuntime()) {
+        res.setHeader('Cache-Control', 'no-store');
+        res.setHeader('X-Realtime-Mode', 'polling');
+        return res.status(204).end();
+      }
       subscribe(req, res);
     });
     return router;
@@ -267,6 +281,7 @@ export function createRealtimeHub({
     subscribe,
     publish,
     disconnectUser,
+    revokeUser: disconnectUser,
     getStats,
     createRouter,
   };

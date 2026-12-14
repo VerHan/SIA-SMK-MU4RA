@@ -1366,4 +1366,42 @@ h6 {
     transition-duration: 0.01ms !important;
     transition-delay: 0ms !important;
   }
-}
+}
+
+/* ============================================================
+   PPDB A4 PRINT STYLESHEET — Clean single-sheet print output
+   ============================================================ */
+@media print {
+  @page {
+    size: A4 portrait;
+    margin: 10mm;
+  }
+
+  body {
+    background: #FFFFFF !important;
+    color: #0F172A !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  .ppdb-no-print,
+  header,
+  nav,
+  footer,
+  aside,
+  .sia-client-header,
+  .sia-client-bottom-nav {
+    display: none !important;
+  }
+
+  .ppdb-print-sheet {
+    border: none !important;
+    box-shadow: none !important;
+    border-radius: 0 !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    max-width: 100% !important;
+    width: 100% !important;
+  }
+}
+

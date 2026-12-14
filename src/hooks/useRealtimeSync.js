@@ -44,6 +44,7 @@ export function useRealtimeSync() {
     }
 
     let stopped = false;
+    let sseDisabled = false;
     let activeController = null;
     let reconnectTimer = null;
     let backoffMs = 2000;
@@ -87,17 +88,17 @@ export function useRealtimeSync() {
     };
 
     const scheduleReconnect = () => {
-      if (stopped) return;
+      if (stopped || sseDisabled) return;
       if (reconnectTimer) clearTimeout(reconnectTimer);
       const delay = backoffMs;
       backoffMs = Math.min(backoffMs * 2, 15000);
       reconnectTimer = setTimeout(() => {
-        if (!stopped) connect();
+        if (!stopped && !sseDisabled) connect();
       }, delay);
     };
 
     const connect = async () => {
-      if (stopped) return;
+      if (stopped || sseDisabled) return;
       if (activeController) {
         try {
           activeController.abort();
@@ -120,6 +121,13 @@ export function useRealtimeSync() {
         if (response.status === 401) {
           notifyAuthExpired();
           stopped = true;
+          return;
+        }
+
+        // Serverless environments (e.g. Vercel) return 204 + X-Realtime-Mode: polling
+        // to avoid holding idle function connections open across 35+ devices.
+        if (response.status === 204 || response.headers.get('X-Realtime-Mode') === 'polling') {
+          sseDisabled = true;
           return;
         }
 
@@ -163,11 +171,11 @@ export function useRealtimeSync() {
           }
         }
 
-        if (!stopped) {
+        if (!stopped && !sseDisabled) {
           scheduleReconnect();
         }
       } catch (err) {
-        if (stopped || err?.name === 'AbortError') return;
+        if (stopped || sseDisabled || err?.name === 'AbortError') return;
         scheduleReconnect();
       }
     };
@@ -181,6 +189,10 @@ export function useRealtimeSync() {
 
     const handleOnline = () => {
       if (stopped) return;
+      if (sseDisabled) {
+        triggerSync('sync:resumed', { reason: 'online' });
+        return;
+      }
       backoffMs = 2000;
       connect();
     };

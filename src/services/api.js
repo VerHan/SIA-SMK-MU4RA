@@ -1278,9 +1278,10 @@ export async function deleteGrade(id) {
 /* ============================================================
    DASHBOARD STATS (SERVER-AGGREGATED)
    ============================================================ */
-export async function getDashboardStats() {
+export async function getDashboardStats({ force = false } = {}) {
   try {
-    const res = await apiFetch('/api/dashboard/stats');
+    const endpoint = force ? '/api/dashboard/stats?force=1' : '/api/dashboard/stats';
+    const res = await apiFetch(endpoint);
     if (res.ok && res.data) {
       return {
         ...res.data,
@@ -1416,8 +1417,40 @@ export async function deleteNews(id) {
 }
 
 /* ============================================================
-   PENDAFTARAN ONLINE (PPDB) + VERIFIKASI ADMIN
+   PENDAFTARAN TERPADU (PPDB ONLINE & OFFLINE) + VERIFIKASI ADMIN
    ============================================================ */
+export async function getPPDBPublicConfig() {
+  try {
+    const res = await apiFetch('/api/ppdb/public-config', { skipAuthExpiry: true });
+    if (res.ok && res.data?.data) return { success: true, data: res.data.data };
+    return { success: false, error: res.data?.error || 'Gagal memuat pengaturan PPDB.' };
+  } catch {
+    return { success: false, error: 'Gagal menghubungi server.' };
+  }
+}
+
+export async function getPPDBConfig() {
+  try {
+    const res = await apiFetch('/api/ppdb/config');
+    if (res.ok && res.data?.data) return { success: true, data: res.data.data };
+    return { success: false, error: res.data?.error || 'Gagal memuat pengaturan PPDB.' };
+  } catch {
+    return { success: false, error: 'Gagal menghubungi server.' };
+  }
+}
+
+export async function savePPDBConfig(payload) {
+  try {
+    const res = await apiFetch('/api/ppdb/config', {
+      method: 'PUT',
+      body: payload,
+    });
+    return formatMutationResponse(res, 'Gagal menyimpan pengaturan PPDB.');
+  } catch {
+    return { success: false, error: 'Gagal menghubungi server.' };
+  }
+}
+
 export async function submitPPDB(data) {
   try {
     const res = await apiFetch('/api/ppdb', {
@@ -1425,26 +1458,99 @@ export async function submitPPDB(data) {
       skipAuthExpiry: true,
       body: data,
     });
-    const formatted = formatMutationResponse(res, 'Gagal mengirim formulir pendaftaran.');
-    if (formatted.success && formatted.data) {
-      // Tetap dukung webhook Google Sheets opsional jika dikonfigurasi sekolah
-      try {
-        const webhookUrl = localStorage.getItem('sia_ppdb_google_webhook_url');
-        if (webhookUrl && /^https:\/\//i.test(webhookUrl.trim())) {
-          fetch(webhookUrl.trim(), {
-            method: 'POST',
-            mode: 'no-cors',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(formatted.data),
-          }).catch(err => console.warn('Webhook Google Sheets PPDB warning:', err));
-        }
-      } catch {
-        /* Abaikan error storage/webhook */
-      }
+    const raw = res.data || {};
+    if (!res.ok || raw.success === false) {
+      return {
+        success: false,
+        closed: Boolean(raw.closed),
+        duplicate: Boolean(raw.duplicate),
+        nextChallenge: raw.nextChallenge || null,
+        error: raw.error || 'Gagal mengirim formulir pendaftaran.',
+      };
     }
-    return formatted;
+    return {
+      success: true,
+      data: raw.data,
+      packetToken: raw.packetToken || null,
+      packetExpiresAt: raw.packetExpiresAt || null,
+      feeBreakdown: raw.feeBreakdown || null,
+      ppdbMeta: raw.ppdbMeta || null,
+      nextChallenge: raw.nextChallenge || null,
+      message: raw.message || 'Pendaftaran berhasil dikirim.',
+    };
   } catch {
     return { success: false, error: 'Gagal menghubungi server pendaftaran.' };
+  }
+}
+
+export async function submitOfflinePPDB(data) {
+  try {
+    const res = await apiFetch('/api/ppdb/offline', {
+      method: 'POST',
+      body: data,
+    });
+    const raw = res.data || {};
+    if (!res.ok || raw.success === false) {
+      return { success: false, error: raw.error || 'Gagal menyimpan pendaftaran loket offline.' };
+    }
+    return {
+      success: true,
+      data: raw.data,
+      packetToken: raw.packetToken || null,
+      packetExpiresAt: raw.packetExpiresAt || null,
+      feeBreakdown: raw.feeBreakdown || null,
+      ppdbMeta: raw.ppdbMeta || null,
+      message: raw.message || 'Pendaftar loket offline berhasil dicatat.',
+    };
+  } catch {
+    return { success: false, error: 'Gagal menghubungi server.' };
+  }
+}
+
+export async function getPPDBPacketByToken(token) {
+  try {
+    const res = await apiFetch(`/api/ppdb/packet?token=${encodeURIComponent(token || '')}`, {
+      skipAuthExpiry: true,
+    });
+    const raw = res.data || {};
+    if (!res.ok || raw.success === false) {
+      return {
+        success: false,
+        expired: Boolean(raw.expired || res.status === 410),
+        ppdbContactWhatsapp: raw.ppdbContactWhatsapp || '',
+        error: raw.error || 'Tautan berkas pendaftaran tidak valid atau sudah kedaluwarsa.',
+      };
+    }
+    return {
+      success: true,
+      data: raw.data,
+      feeBreakdown: raw.feeBreakdown || null,
+      ppdbMeta: raw.ppdbMeta || null,
+      expiresAt: raw.expiresAt || null,
+    };
+  } catch {
+    return { success: false, error: 'Gagal terhubung ke server.' };
+  }
+}
+
+export async function getAdminPPDBPacket(id) {
+  try {
+    const res = await apiFetch(`/api/ppdb/${encodeURIComponent(id)}/packet`);
+    const raw = res.data || {};
+    if (!res.ok || raw.success === false) {
+      return { success: false, error: raw.error || 'Gagal memuat berkas pendaftar.' };
+    }
+    return {
+      success: true,
+      isCopy: Boolean(raw.isCopy),
+      data: raw.data,
+      packetToken: raw.packetToken || null,
+      packetExpiresAt: raw.packetExpiresAt || null,
+      feeBreakdown: raw.feeBreakdown || null,
+      ppdbMeta: raw.ppdbMeta || null,
+    };
+  } catch {
+    return { success: false, error: 'Gagal menghubungi server.' };
   }
 }
 
@@ -1462,16 +1568,20 @@ export async function getPPDBList(filters = {}) {
   return [];
 }
 
-export async function updatePPDBStatus(id, { status, notes }) {
+export async function updatePPDBRecord(id, payload) {
   try {
     const res = await apiFetch(`/api/ppdb/${encodeURIComponent(id)}`, {
       method: 'PUT',
-      body: { status, notes },
+      body: payload,
     });
-    return formatMutationResponse(res, 'Gagal memperbarui status pendaftaran.');
+    return formatMutationResponse(res, 'Gagal memperbarui data pendaftaran.');
   } catch {
     return { success: false, error: 'Gagal menghubungi server.' };
   }
+}
+
+export async function updatePPDBStatus(id, { status, notes }) {
+  return updatePPDBRecord(id, { status, notes });
 }
 
 export async function deletePPDB(id) {

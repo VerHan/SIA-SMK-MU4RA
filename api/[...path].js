@@ -204,26 +204,43 @@ app.get('/api/ping', async (req, res) => {
   }
 });
 
-// --- KEEP ALIVE BOT ENDPOINTS ---
+function isValidCronSecretBearer(authHeader) {
+  const secret = typeof process.env.CRON_SECRET === 'string' ? process.env.CRON_SECRET.trim() : '';
+  if (!secret || typeof authHeader !== 'string' || !authHeader.startsWith('Bearer ')) {
+    return false;
+  }
+  const provided = authHeader.slice(7).trim();
+  const a = Buffer.from(provided, 'utf8');
+  const b = Buffer.from(secret, 'utf8');
+  if (a.length !== b.length) return false;
+  return crypto.timingSafeEqual(a, b);
+}
+
+// --- KEEP ALIVE BOT ENDPOINTS (Protected: Admin or Verified Cron Only) ---
 app.all('/api/keep-alive/ping', async (req, res) => {
   try {
-    const authHeader = req.headers.authorization;
-    const querySecret = req.query.secret;
-    const isGet = req.method === 'GET';
-    const isVercelCron = (req.headers['user-agent'] || '').includes('vercel-cron');
-    const pingType = isGet ? (req.query.pingType || 'AUTO_BOT') : (req.body?.pingType || 'AUTO_BOT');
-    let triggeredBy = isVercelCron ? 'Vercel Cron (Daily)' : (isGet ? (req.query.triggeredBy || 'CRON_BOT') : (req.body?.triggeredBy || 'CRON_BOT'));
-    let note = isVercelCron ? 'Automated daily ping from Vercel' : (isGet ? (req.query.note || 'Automated Keep-Alive Ping (GET)') : (req.body?.note || 'Automated Keep-Alive Ping (POST)'));
-    
-    // Verification for CRON bot if CRON_SECRET is configured
-    if (pingType === 'AUTO_BOT' && process.env.CRON_SECRET) {
-      const cronSecret = process.env.CRON_SECRET;
-      const isBearerMatch = authHeader && authHeader === `Bearer ${cronSecret}`;
-      const isQueryMatch = querySecret && querySecret === cronSecret;
-      if (!isBearerMatch && !isQueryMatch && !isVercelCron) {
-        return res.status(401).json({ success: false, error: 'Unauthorized CRON request: Token rahasia CRON_SECRET tidak cocok' });
-      }
+    const isAdmin = Boolean(req.authUser && normalizeRole(req.authUser.role) === 'admin');
+    const hasCronSecret = Boolean(typeof process.env.CRON_SECRET === 'string' && process.env.CRON_SECRET.trim());
+    const isValidCronBearer = hasCronSecret && isValidCronSecretBearer(req.headers.authorization);
+    const isVercelRuntime = process.env.VERCEL === '1' || process.env.VERCEL === 'true';
+    const isVercelCronAgent = String(req.headers['user-agent'] || '').toLowerCase().includes('vercel-cron');
+    const isTrustedFallbackCron = !hasCronSecret && isVercelRuntime && req.method === 'GET' && isVercelCronAgent;
+
+    if (!isAdmin && !isValidCronBearer && !isTrustedFallbackCron) {
+      return res.status(401).json({
+        success: false,
+        error: 'Akses keep-alive ditolak. Diperlukan sesi Admin atau otorisasi Cron server.',
+      });
     }
+
+    const isCronTriggered = isValidCronBearer || isTrustedFallbackCron;
+    const pingType = isCronTriggered ? 'AUTO_BOT' : 'MANUAL_ADMIN';
+    const triggeredBy = isCronTriggered
+      ? 'Vercel Cron (Daily)'
+      : `${req.authUser?.name || 'Admin'} (Manual)`;
+    const note = isCronTriggered
+      ? 'Automated daily ping from Vercel'
+      : 'Manual ping from Settings UI';
 
     // Auto-create SystemHeartbeat table if it does not exist in Supabase
     try {
@@ -245,9 +262,9 @@ app.all('/api/keep-alive/ping', async (req, res) => {
     try {
       record = await prisma.systemHeartbeat.create({
         data: {
-          pingType: pingType || 'MANUAL_ADMIN',
-          triggeredBy: triggeredBy || 'Admin',
-          note: note || 'Database ping'
+          pingType,
+          triggeredBy,
+          note,
         }
       });
     } catch (insertErr) {
@@ -256,7 +273,7 @@ app.all('/api/keep-alive/ping', async (req, res) => {
       await prisma.$executeRawUnsafe(`
         INSERT INTO "SystemHeartbeat" ("id", "pingType", "triggeredBy", "note", "createdAt")
         VALUES ($1, $2, $3, $4, CURRENT_TIMESTAMP);
-      `, pingId, pingType || 'MANUAL_ADMIN', triggeredBy || 'Admin', note || 'Database ping');
+      `, pingId, pingType, triggeredBy, note);
       record = { id: pingId, pingType, triggeredBy, note, createdAt: new Date() };
     }
 
@@ -288,7 +305,7 @@ app.all('/api/keep-alive/ping', async (req, res) => {
   }
 });
 
-app.get('/api/keep-alive/status', async (req, res) => {
+app.get('/api/keep-alive/status', requireRole('admin'), async (req, res) => {
   try {
     // Auto-create SystemHeartbeat table if it does not exist in Supabase
     try {

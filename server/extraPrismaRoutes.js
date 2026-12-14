@@ -49,9 +49,24 @@ import {
   aggregateTeacherAttendanceToday,
   getJakartaDateContext,
 } from './modules/dashboardStatsHelpers.js';
+import {
+  createPpdbChallenge,
+  decodePpdbRecord,
+  DEFAULT_PPDB_CONFIG,
+  encodePpdbNotesWithSource,
+  generateUniqueRegNumber,
+  getFeeBreakdownForMajor,
+  normalizeIndonesianPhone,
+  normalizeMajorCode,
+  normalizeTrack,
+  sanitizePpdbConfig,
+  signPpdbPacketToken,
+  VALID_PPDB_STATUSES,
+  validatePpdbSubmission,
+  verifyPpdbPacketToken,
+} from './modules/ppdbService.js';
 import { MOCK_TIME_SLOTS, MOCK_NEWS } from '../src/services/mockData.js';
 
-const VALID_PPDB_STATUSES = new Set(['Menunggu Verifikasi', 'Diterima', 'Cadangan', 'Ditolak']);
 const VALID_NON_EMPTY_ATTENDANCE = new Set(['hadir', 'izin', 'sakit', 'alpha']);
 const VALID_ATTENDANCE_STATUSES = new Set(['hadir', 'izin', 'sakit', 'alpha', null, '', undefined]);
 
@@ -478,7 +493,7 @@ export function createExtraPrismaRoutes(
 
       invalidateUserSession(id);
       if (shouldRevoke) {
-        realtimeHub.revokeUser(id);
+        realtimeHub.disconnectUser(id);
       } else {
         realtimeHub.publish({
           type: 'user:roles_updated',
@@ -2210,36 +2225,278 @@ export function createExtraPrismaRoutes(
   });
 
   // ==========================================
-  // 10. PPDB (PUBLIC SUBMIT + ADMIN VERIFICATION)
+  // 10. PPDB (UNIFIED ONLINE + OFFLINE, STATELESS QR PACKET & PER-MAJOR FEES)
   // ==========================================
-  router.post('/ppdb', async (req, res) => {
+  const PPDB_CONFIG_TTL_MS = 60 * 1000;
+  let ppdbConfigCache = { expiresAt: 0, value: null };
+
+  const loadPpdbConfig = async ({ bypassCache = false } = {}) => {
+    const now = Date.now();
+    if (!bypassCache && ppdbConfigCache.value && ppdbConfigCache.expiresAt > now) {
+      return ppdbConfigCache.value;
+    }
+    let resolved = { ...DEFAULT_PPDB_CONFIG };
     try {
-      const { name, nisn, gender, schoolOrigin, majorChoice, phoneStudent, phoneParent, email, address, track } = req.body || {};
-      if (!name || !String(name).trim() || !phoneStudent || !String(phoneStudent).trim()) {
-        return res.status(400).json({ success: false, error: 'Nama lengkap dan nomor WhatsApp siswa wajib diisi.' });
+      const latest = await prisma.logAktivitas.findFirst({
+        where: { action: 'PPDB_CONFIG_SAVED' },
+        orderBy: { createdAt: 'desc' },
+        select: { detail: true },
+      });
+      if (latest?.detail) {
+        const parsed = JSON.parse(latest.detail);
+        resolved = sanitizePpdbConfig(parsed, DEFAULT_PPDB_CONFIG);
       }
-      const now = new Date();
-      const regNumber = `PPDB-${now.getFullYear()}-${String(Math.floor(1000 + Math.random() * 9000))}`;
-      const created = await prisma.ppdbRegistration.create({
+    } catch (err) {
+      console.warn('loadPpdbConfig fallback to defaults:', err.message);
+    }
+    ppdbConfigCache = { expiresAt: now + PPDB_CONFIG_TTL_MS, value: resolved };
+    return resolved;
+  };
+
+  const buildPpdbMeta = (cfg) => ({
+    ppdbYear: cfg.ppdbYear,
+    ppdbContactWhatsapp: cfg.ppdbContactWhatsapp,
+    ppdbAcceptanceNote: cfg.ppdbAcceptanceNote,
+    ppdbRequirements: cfg.ppdbRequirements,
+  });
+
+  router.get('/ppdb/public-config', async (req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    try {
+      const cfg = await loadPpdbConfig();
+      res.json({
+        success: true,
         data: {
-          regNumber,
-          name: String(name).trim(),
-          nisn: nisn ? String(nisn).trim() : null,
-          gender: gender === 'P' ? 'P' : 'L',
-          schoolOrigin: schoolOrigin ? String(schoolOrigin).trim() : '-',
-          majorChoice: majorChoice ? String(majorChoice).trim() : 'TKR',
-          phoneStudent: String(phoneStudent).trim(),
-          phoneParent: phoneParent ? String(phoneParent).trim() : '-',
-          email: email ? String(email).trim() : null,
-          address: address ? String(address).trim() : '-',
-          track: track || 'Reguler',
-          status: 'Menunggu Verifikasi',
+          ...cfg,
+          challenge: createPpdbChallenge(),
+        },
+      });
+    } catch (err) {
+      res.status(500).json({ success: false, error: err.message });
+    }
+  });
+
+  router.get('/ppdb/config', requireRole('admin', 'staff', 'kepsek'), async (req, res) => {
+    try {
+      const cfg = await loadPpdbConfig({ bypassCache: true });
+      res.json({ success: true, data: cfg });
+    } catch (err) {
+      res.status(500).json({ success: false, error: err.message });
+    }
+  });
+
+  router.put('/ppdb/config', requireRole('admin'), async (req, res) => {
+    try {
+      const current = await loadPpdbConfig({ bypassCache: true });
+      const sanitized = sanitizePpdbConfig(req.body || {}, current);
+      await prisma.logAktivitas.create({
+        data: {
+          userId: req.authUser?.id || null,
+          userName: req.authUser?.name || 'Admin',
+          action: 'PPDB_CONFIG_SAVED',
+          target: 'Konfigurasi PPDB',
+          detail: JSON.stringify(sanitized),
+        },
+      });
+      ppdbConfigCache = { expiresAt: Date.now() + PPDB_CONFIG_TTL_MS, value: sanitized };
+      await logAudit(req, {
+        action: 'PPDB_CONFIG_UPDATE',
+        target: `PPDB ${sanitized.ppdbYear}`,
+        detail: {
+          ppdbOpen: sanitized.ppdbOpen,
+          ppdbYear: sanitized.ppdbYear,
+          majorsConfigured: Object.keys(sanitized.ppdbFeesByMajor),
         },
       });
       res.json({
         success: true,
-        data: { ...created, timestamp: created.createdAt.toISOString() },
-        message: 'Pendaftaran Anda berhasil dikirim! Silakan simpan nomor pendaftaran Anda.',
+        data: sanitized,
+        message: 'Pengaturan PPDB dan rincian biaya per jurusan berhasil disimpan.',
+      });
+    } catch (err) {
+      res.status(500).json({ success: false, error: err.message });
+    }
+  });
+
+  // Public QR scan download endpoint — strictly requires valid 30-min HMAC token (no public lookup by regNumber)
+  router.get('/ppdb/packet', async (req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    try {
+      const token = String(req.query.token || '').trim();
+      const verified = verifyPpdbPacketToken(token);
+      const cfg = await loadPpdbConfig();
+      if (!verified.valid) {
+        const isExpired = verified.reason === 'expired';
+        return res.status(isExpired ? 410 : 400).json({
+          success: false,
+          expired: isExpired,
+          ppdbContactWhatsapp: cfg.ppdbContactWhatsapp,
+          error: isExpired
+            ? 'Tautan barcode unduhan sudah kedaluwarsa (batas 30 menit demi privasi data). Cukup sebutkan Nama atau Nomor Pendaftaran ke Panitia di sekolah untuk dicetakkan ulang.'
+            : 'Tautan barcode berkas tidak valid. Jika perlu salinan berkas, hubungi Panitia PPDB di sekolah.',
+        });
+      }
+      const record = await prisma.ppdbRegistration.findUnique({ where: { id: verified.id } });
+      if (!record) {
+        return res.status(404).json({
+          success: false,
+          ppdbContactWhatsapp: cfg.ppdbContactWhatsapp,
+          error: 'Data pendaftaran tidak ditemukan.',
+        });
+      }
+      const decoded = decodePpdbRecord(record);
+      res.json({
+        success: true,
+        data: decoded,
+        feeBreakdown: getFeeBreakdownForMajor(cfg, decoded.majorChoice),
+        ppdbMeta: buildPpdbMeta(cfg),
+        expiresAt: verified.expiresAt,
+      });
+    } catch (err) {
+      res.status(500).json({ success: false, error: err.message });
+    }
+  });
+
+  // Admin / Staff Offline Counter Registration (bypasses public rate limit & captcha)
+  router.post('/ppdb/offline', requireRole('admin', 'staff'), async (req, res) => {
+    try {
+      const validation = validatePpdbSubmission(req.body, { isOfflineAdmin: true });
+      if (!validation.valid) {
+        return res.status(validation.status || 400).json({ success: false, error: validation.error });
+      }
+      const clean = validation.data;
+      const cfg = await loadPpdbConfig();
+      const now = new Date();
+      const regNumber = await generateUniqueRegNumber(now.getFullYear(), async (candidate) => {
+        const existing = await prisma.ppdbRegistration.findUnique({
+          where: { regNumber: candidate },
+          select: { id: true },
+        });
+        return Boolean(existing);
+      });
+
+      const created = await prisma.ppdbRegistration.create({
+        data: {
+          regNumber,
+          name: clean.name,
+          nisn: clean.nisn,
+          gender: clean.gender,
+          schoolOrigin: clean.schoolOrigin,
+          majorChoice: clean.majorChoice,
+          phoneStudent: clean.phoneStudent,
+          phoneParent: clean.phoneParent,
+          email: clean.email,
+          address: clean.address,
+          track: clean.track,
+          status: VALID_PPDB_STATUSES.has(req.body?.status) ? req.body.status : 'Diterima',
+          notes: encodePpdbNotesWithSource(clean.notes, 'Offline'),
+        },
+      });
+
+      const decoded = decodePpdbRecord(created);
+      const { token: packetToken, expiresAt: packetExpiresAt } = signPpdbPacketToken(created.id);
+      await logAudit(req, {
+        action: 'PPDB_OFFLINE_CREATE',
+        target: `${decoded.name} (${decoded.regNumber})`,
+        detail: { majorChoice: decoded.majorChoice, track: decoded.track, source: 'Offline' },
+      });
+
+      res.json({
+        success: true,
+        data: decoded,
+        packetToken,
+        packetExpiresAt,
+        feeBreakdown: getFeeBreakdownForMajor(cfg, decoded.majorChoice),
+        ppdbMeta: buildPpdbMeta(cfg),
+        message: `Pendaftar loket offline ${decoded.name} (${decoded.regNumber}) berhasil dicatat.`,
+      });
+    } catch (err) {
+      res.status(500).json({ success: false, error: err.message });
+    }
+  });
+
+  // Public Online Registration
+  router.post('/ppdb', async (req, res) => {
+    try {
+      const cfg = await loadPpdbConfig();
+      if (!cfg.ppdbOpen) {
+        return res.status(403).json({
+          success: false,
+          closed: true,
+          error: cfg.ppdbClosedMessage || 'Pendaftaran PPDB sedang ditutup sementara.',
+        });
+      }
+
+      const validation = validatePpdbSubmission(req.body, { isOfflineAdmin: false });
+      if (!validation.valid) {
+        return res.status(validation.status || 400).json({
+          success: false,
+          error: validation.error,
+          nextChallenge: createPpdbChallenge(),
+        });
+      }
+
+      const clean = validation.data;
+      const now = new Date();
+      const yearStart = new Date(Date.UTC(now.getFullYear(), 0, 1));
+
+      // Anti-duplicate check by normalized student WhatsApp number for active year
+      const duplicate = await prisma.ppdbRegistration.findFirst({
+        where: {
+          phoneStudent: clean.phoneStudent,
+          status: { not: 'Ditolak' },
+          createdAt: { gte: yearStart },
+        },
+        select: { id: true, regNumber: true },
+      });
+      if (duplicate) {
+        return res.status(409).json({
+          success: false,
+          duplicate: true,
+          error:
+            'Nomor WhatsApp siswa ini sudah terdaftar sebelumnya. Jika kamu lupa menyimpan berkas, tidak perlu daftar ulang — cukup datang ke sekolah dan sebutkan Nama kamu ke Panitia untuk dicetakkan salinannya.',
+          nextChallenge: createPpdbChallenge(),
+        });
+      }
+
+      const regNumber = await generateUniqueRegNumber(now.getFullYear(), async (candidate) => {
+        const existing = await prisma.ppdbRegistration.findUnique({
+          where: { regNumber: candidate },
+          select: { id: true },
+        });
+        return Boolean(existing);
+      });
+
+      const created = await prisma.ppdbRegistration.create({
+        data: {
+          regNumber,
+          name: clean.name,
+          nisn: clean.nisn,
+          gender: clean.gender,
+          schoolOrigin: clean.schoolOrigin,
+          majorChoice: clean.majorChoice,
+          phoneStudent: clean.phoneStudent,
+          phoneParent: clean.phoneParent,
+          email: clean.email,
+          address: clean.address,
+          track: clean.track,
+          status: 'Menunggu Verifikasi',
+          notes: encodePpdbNotesWithSource('', 'Online'),
+        },
+      });
+
+      const decoded = decodePpdbRecord(created);
+      const { token: packetToken, expiresAt: packetExpiresAt } = signPpdbPacketToken(created.id);
+
+      res.json({
+        success: true,
+        data: decoded,
+        packetToken,
+        packetExpiresAt,
+        feeBreakdown: getFeeBreakdownForMajor(cfg, decoded.majorChoice),
+        ppdbMeta: buildPpdbMeta(cfg),
+        nextChallenge: createPpdbChallenge(),
+        message: 'Pendaftaran berhasil dikirim! Simpan atau unduh berkas PDF resmi kamu sekarang.',
       });
     } catch (err) {
       res.status(500).json({ success: false, error: err.message });
@@ -2249,23 +2506,133 @@ export function createExtraPrismaRoutes(
   router.get('/ppdb', requireRole('admin', 'staff', 'kepsek'), async (req, res) => {
     try {
       const list = await prisma.ppdbRegistration.findMany({ orderBy: { createdAt: 'desc' } });
-      res.json(list.map(p => ({ ...p, timestamp: p.createdAt.toISOString() })));
+      res.json(list.map(decodePpdbRecord));
     } catch (err) {
       res.status(500).json({ error: err.message });
     }
   });
 
+  // Admin / Staff permanent reprint packet endpoint (never expires for authenticated staff)
+  router.get('/ppdb/:id/packet', requireRole('admin', 'staff', 'kepsek'), async (req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    try {
+      const record = await prisma.ppdbRegistration.findUnique({ where: { id: req.params.id } });
+      if (!record) {
+        return res.status(404).json({ success: false, error: 'Data pendaftar tidak ditemukan.' });
+      }
+      const cfg = await loadPpdbConfig();
+      const decoded = decodePpdbRecord(record);
+      const { token: packetToken, expiresAt: packetExpiresAt } = signPpdbPacketToken(record.id);
+      res.json({
+        success: true,
+        isCopy: true,
+        data: decoded,
+        packetToken,
+        packetExpiresAt,
+        feeBreakdown: getFeeBreakdownForMajor(cfg, decoded.majorChoice),
+        ppdbMeta: buildPpdbMeta(cfg),
+      });
+    } catch (err) {
+      res.status(500).json({ success: false, error: err.message });
+    }
+  });
+
   router.put('/ppdb/:id/status', requireRole('admin', 'staff'), async (req, res) => {
     try {
+      const existing = await prisma.ppdbRegistration.findUnique({ where: { id: req.params.id } });
+      if (!existing) {
+        return res.status(404).json({ success: false, error: 'Data pendaftar tidak ditemukan.' });
+      }
+      const decodedExisting = decodePpdbRecord(existing);
       const { status, notes } = req.body || {};
       if (!VALID_PPDB_STATUSES.has(status)) {
         return res.status(400).json({ success: false, error: 'Status verifikasi PPDB tidak valid.' });
       }
+      const nextNotes =
+        notes !== undefined
+          ? encodePpdbNotesWithSource(notes, decodedExisting.source)
+          : existing.notes;
       const updated = await prisma.ppdbRegistration.update({
         where: { id: req.params.id },
-        data: { status, ...(notes !== undefined ? { notes: notes ? String(notes).trim() : null } : {}) },
+        data: { status, notes: nextNotes },
       });
-      res.json({ success: true, data: updated, message: `Status pendaftar diperbarui menjadi "${status}".` });
+      res.json({
+        success: true,
+        data: decodePpdbRecord(updated),
+        message: `Status pendaftar diperbarui menjadi "${status}".`,
+      });
+    } catch (err) {
+      res.status(500).json({ success: false, error: err.message });
+    }
+  });
+
+  // Admin / Staff quick correction edit (name, major, school, WA, status, notes)
+  router.put('/ppdb/:id', requireRole('admin', 'staff'), async (req, res) => {
+    try {
+      const existing = await prisma.ppdbRegistration.findUnique({ where: { id: req.params.id } });
+      if (!existing) {
+        return res.status(404).json({ success: false, error: 'Data pendaftar tidak ditemukan.' });
+      }
+      const decodedExisting = decodePpdbRecord(existing);
+      const body = req.body || {};
+      const nextStatus =
+        body.status !== undefined && VALID_PPDB_STATUSES.has(body.status)
+          ? body.status
+          : existing.status;
+
+      const updateData = {
+        status: nextStatus,
+        notes:
+          body.notes !== undefined
+            ? encodePpdbNotesWithSource(body.notes, decodedExisting.source)
+            : existing.notes,
+      };
+      if (body.name !== undefined && String(body.name).trim().length >= 3) {
+        updateData.name = String(body.name).trim().slice(0, 100);
+      }
+      if (body.gender !== undefined) {
+        updateData.gender = String(body.gender).toUpperCase() === 'P' ? 'P' : 'L';
+      }
+      if (body.schoolOrigin !== undefined && String(body.schoolOrigin).trim().length >= 2) {
+        updateData.schoolOrigin = String(body.schoolOrigin).trim().slice(0, 120);
+      }
+      if (body.majorChoice !== undefined) {
+        updateData.majorChoice = normalizeMajorCode(body.majorChoice);
+      }
+      if (body.track !== undefined) {
+        updateData.track = normalizeTrack(body.track);
+      }
+      if (body.phoneStudent !== undefined && String(body.phoneStudent).trim()) {
+        updateData.phoneStudent = normalizeIndonesianPhone(body.phoneStudent) || existing.phoneStudent;
+      }
+      if (body.phoneParent !== undefined) {
+        const cleanParent = String(body.phoneParent).trim();
+        updateData.phoneParent = cleanParent && cleanParent !== '-'
+          ? (normalizeIndonesianPhone(cleanParent) || cleanParent)
+          : '-';
+      }
+      if (body.address !== undefined && String(body.address).trim().length >= 3) {
+        updateData.address = String(body.address).trim().slice(0, 260);
+      }
+      if (body.nisn !== undefined) {
+        updateData.nisn = String(body.nisn || '').trim().slice(0, 20) || null;
+      }
+
+      const updated = await prisma.ppdbRegistration.update({
+        where: { id: req.params.id },
+        data: updateData,
+      });
+      const decoded = decodePpdbRecord(updated);
+      await logAudit(req, {
+        action: 'PPDB_RECORD_UPDATE',
+        target: `${decoded.name} (${decoded.regNumber})`,
+        detail: { status: decoded.status, majorChoice: decoded.majorChoice },
+      });
+      res.json({
+        success: true,
+        data: decoded,
+        message: 'Data pendaftar PPDB berhasil diperbarui.',
+      });
     } catch (err) {
       res.status(500).json({ success: false, error: err.message });
     }
@@ -2282,11 +2649,17 @@ export function createExtraPrismaRoutes(
 
   // ==========================================
   // 11. DASHBOARD AGGREGATED STATS (Protected & Resilient)
+  // Static school counts cached for 60s per Jakarta date so frequent
+  // attendance polling only hits 2 fast indexed attendance queries.
   // ==========================================
+  const DASHBOARD_STATIC_TTL_MS = 60 * 1000;
+  let dashboardStaticCache = { dateStr: null, expiresAt: 0, value: null };
+
   router.get('/dashboard/stats', requireRole('admin', 'guru', 'staff', 'kepsek'), async (req, res) => {
     res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
     try {
       const { dateStr, dayName, dayStartUtc, nextDayStartUtc } = getJakartaDateContext(new Date());
+      const forceRefresh = req.query.force === '1' || req.query.force === 'true';
 
       const loadTodayTeacherAttendance = async () => {
         try {
@@ -2335,7 +2708,7 @@ export function createExtraPrismaRoutes(
             where: { date: { gte: dayStartUtc, lt: nextDayStartUtc } },
             select: {
               id: true,
-              siswaId: true,
+              studentId: true,
               date: true,
               statusPagi: true,
               statusSore: true,
@@ -2349,7 +2722,7 @@ export function createExtraPrismaRoutes(
         }
         try {
           const rawRows = await prisma.$queryRaw`
-            SELECT "id", "siswaId", "date", "statusPagi", "statusSore", "createdAt"
+            SELECT "id", "studentId", "date", "statusPagi", "statusSore", "createdAt"
             FROM "Absensi"
             WHERE "date"::date = ${dateStr}::date
                OR ("date" AT TIME ZONE 'Asia/Jakarta')::date = ${dateStr}::date
@@ -2362,78 +2735,112 @@ export function createExtraPrismaRoutes(
         }
       };
 
-      const [
-        totalStudents,
-        totalTeachers,
-        totalClasses,
-        activeYear,
-        todaySchedules,
-        guruAbsen,
-        siswaAbsen,
-        dbNews,
-        pendingPpdb,
-        totalPpdb,
-        totalUsers,
-      ] = await Promise.all([
-        prisma.siswa.count({ where: { status: 'aktif' } }).catch(() => prisma.siswa.count().catch(() => 0)),
-        prisma.guru.count().catch(() => 0),
-        prisma.kelas.count().catch(() => 0),
-        resolveActiveTahunAjar().catch(() => null),
-        prisma.jadwal
-          .findMany({
-            where: { day: dayName },
-            include: { subject: { select: { nama: true } }, teacher: { select: { name: true } } },
-            orderBy: { jamKe: 'asc' },
-          })
-          .catch(() => []),
+      const loadStaticSummary = async () => {
+        const nowMs = Date.now();
+        if (
+          !forceRefresh &&
+          dashboardStaticCache.value &&
+          dashboardStaticCache.dateStr === dateStr &&
+          dashboardStaticCache.expiresAt > nowMs
+        ) {
+          return dashboardStaticCache.value;
+        }
+
+        const [
+          totalStudents,
+          totalTeachers,
+          totalClasses,
+          activeYear,
+          todaySchedules,
+          dbNews,
+          pendingPpdb,
+          totalPpdb,
+          totalUsers,
+        ] = await Promise.all([
+          prisma.siswa.count({ where: { status: 'aktif' } }).catch(() => prisma.siswa.count().catch(() => 0)),
+          prisma.guru.count().catch(() => 0),
+          prisma.kelas.count().catch(() => 0),
+          resolveActiveTahunAjar().catch(() => null),
+          prisma.jadwal
+            .findMany({
+              where: { day: dayName },
+              include: { subject: { select: { nama: true } }, teacher: { select: { name: true } } },
+              orderBy: { jamKe: 'asc' },
+            })
+            .catch(() => []),
+          prisma.berita.findMany({ orderBy: { date: 'desc' }, take: 3 }).catch(() => []),
+          prisma.ppdbRegistration.count({ where: { status: 'Menunggu Verifikasi' } }).catch(() => 0),
+          prisma.ppdbRegistration.count().catch(() => 0),
+          prisma.user.count().catch(() => 0),
+        ]);
+
+        const upcomingEvents =
+          dbNews.length > 0
+            ? dbNews.map((b) => ({
+                ...b,
+                date: b.date instanceof Date ? b.date.toISOString().split('T')[0] : String(b.date || ''),
+              }))
+            : MOCK_NEWS.slice(0, 3);
+
+        const summary = {
+          totalStudents,
+          totalTeachers,
+          totalClasses,
+          activeAcademicYear: activeYear ? `${activeYear.nama} Smt ${activeYear.semester}` : '-',
+          todayScheduleCount: todaySchedules.length,
+          upcomingEvents,
+          pendingPpdb,
+          totalPpdb,
+          totalUsers,
+          todaySchedule: todaySchedules.slice(0, 5).map((s) => ({
+            id: s.id,
+            day: s.day,
+            time: s.time,
+            jamKe: s.jamKe,
+            subject: s.subject?.nama || '-',
+            teacher: s.teacher?.name || '-',
+            class: s.className,
+            room: s.room || '-',
+          })),
+        };
+
+        dashboardStaticCache = {
+          dateStr,
+          expiresAt: nowMs + DASHBOARD_STATIC_TTL_MS,
+          value: summary,
+        };
+        return summary;
+      };
+
+      const [staticSummary, guruAbsen, siswaAbsen] = await Promise.all([
+        loadStaticSummary(),
         loadTodayTeacherAttendance(),
         loadTodayStudentAttendance(),
-        prisma.berita.findMany({ orderBy: { date: 'desc' }, take: 3 }).catch(() => []),
-        prisma.ppdbRegistration.count({ where: { status: 'Menunggu Verifikasi' } }).catch(() => 0),
-        prisma.ppdbRegistration.count().catch(() => 0),
-        prisma.user.count().catch(() => 0),
       ]);
 
-      const upcomingEvents =
-        dbNews.length > 0
-          ? dbNews.map((b) => ({
-              ...b,
-              date: b.date instanceof Date ? b.date.toISOString().split('T')[0] : String(b.date || ''),
-            }))
-          : MOCK_NEWS.slice(0, 3);
-
       const { summary: teacherAttendanceToday, recentCheckIns: recentTeacherAttendance } =
-        aggregateTeacherAttendanceToday(guruAbsen, totalTeachers);
+        aggregateTeacherAttendanceToday(guruAbsen, staticSummary.totalTeachers);
       const studentAttendanceToday = aggregateStudentAttendanceToday(siswaAbsen);
 
       res.json({
         today: dayName,
         todayDate: dateStr,
         syncedAt: new Date().toISOString(),
-        totalStudents,
-        totalTeachers,
-        totalClasses,
-        todayScheduleCount: todaySchedules.length,
-        activeAcademicYear: activeYear ? `${activeYear.nama} Smt ${activeYear.semester}` : '-',
+        totalStudents: staticSummary.totalStudents,
+        totalTeachers: staticSummary.totalTeachers,
+        totalClasses: staticSummary.totalClasses,
+        todayScheduleCount: staticSummary.todayScheduleCount,
+        activeAcademicYear: staticSummary.activeAcademicYear,
         teacherAttendanceToday,
         recentTeacherAttendance,
         studentAttendanceToday,
-        upcomingEvents,
+        upcomingEvents: staticSummary.upcomingEvents,
         todayDuty: [],
-        pendingPpdb,
-        ppdbPendingCount: pendingPpdb,
-        totalPpdb,
-        totalUsers,
-        todaySchedule: todaySchedules.slice(0, 5).map((s) => ({
-          id: s.id,
-          day: s.day,
-          time: s.time,
-          jamKe: s.jamKe,
-          subject: s.subject?.nama || '-',
-          teacher: s.teacher?.name || '-',
-          class: s.className,
-          room: s.room || '-',
-        })),
+        pendingPpdb: staticSummary.pendingPpdb,
+        ppdbPendingCount: staticSummary.pendingPpdb,
+        totalPpdb: staticSummary.totalPpdb,
+        totalUsers: staticSummary.totalUsers,
+        todaySchedule: staticSummary.todaySchedule,
       });
     } catch (err) {
       res.status(500).json({ error: err.message });

@@ -17,6 +17,7 @@ import Input from '../../components/ui/Input';
 import Toast from '../../components/ui/Toast';
 import SchoolNotificationPanel from '../../components/dashboard/SchoolNotificationPanel';
 import AuditBackupPanel from '../../components/dashboard/AuditBackupPanel';
+import PpdbFeeSettingsPanel from '../../components/dashboard/PpdbFeeSettingsPanel';
 
 /* Fix leaflet icon issue in react */
 delete L.Icon.Default.prototype._getIconUrl;
@@ -48,6 +49,7 @@ function MapRecenter({ position }) {
 
 const TABS = [
   { id: 'general', label: 'Identitas, Jam & Geofence' },
+  { id: 'ppdb', label: 'PPDB & Biaya Jurusan' },
   { id: 'notifications', label: 'Notifikasi & Webhook WA' },
   { id: 'audit', label: 'Audit Trail & Backup' },
 ];
@@ -573,6 +575,8 @@ export default function PengaturanPage() {
           </Card>
         </div>
       )}
+
+      {activeTab === 'ppdb' && <PpdbFeeSettingsPanel onToast={setToast} />}
 
       {activeTab === 'notifications' && (
         <SchoolNotificationPanel

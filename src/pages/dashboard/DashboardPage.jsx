@@ -3,9 +3,9 @@
    Single-elevation surfaces, tabular-nums, skeleton loading.
    ============================================================ */
 
-import { useEffect } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '../../hooks/useAuth';
 import { getDashboardStats } from '../../services/api';
 import { getGreeting } from '../../utils/helpers';
@@ -92,18 +92,55 @@ function DonutChart({ percentage, color, label }) {
   );
 }
 
+const DASHBOARD_POLL_MS = 6 * 1000;
+const DASHBOARD_IDLE_MS = 3 * 60 * 1000;
+
 export default function DashboardPage() {
   const { user, hasRole } = useAuth();
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
+  const [isIdle, setIsIdle] = useState(false);
+  const [manualRefreshing, setManualRefreshing] = useState(false);
+  const wasIdleRef = useRef(false);
 
   const { data: stats, isLoading, isFetching, refetch } = useQuery({
     queryKey: ['dashboard-stats'],
-    queryFn: getDashboardStats,
-    staleTime: 5 * 1000,
-    refetchInterval: 15 * 1000,
+    queryFn: () => getDashboardStats(),
+    staleTime: 3 * 1000,
+    refetchInterval: isIdle ? false : DASHBOARD_POLL_MS,
     refetchIntervalInBackground: false,
     refetchOnWindowFocus: true,
   });
+
+  // Auto-pause background polling after 3 minutes without interaction;
+  // immediately resume and refresh when user interacts again.
+  useEffect(() => {
+    let idleTimer = null;
+    const armIdleTimer = () => {
+      if (idleTimer) clearTimeout(idleTimer);
+      idleTimer = setTimeout(() => {
+        wasIdleRef.current = true;
+        setIsIdle(true);
+      }, DASHBOARD_IDLE_MS);
+    };
+
+    const handleActivity = () => {
+      if (wasIdleRef.current) {
+        wasIdleRef.current = false;
+        setIsIdle(false);
+        refetch();
+      }
+      armIdleTimer();
+    };
+
+    armIdleTimer();
+    const events = ['pointerdown', 'keydown', 'scroll', 'touchstart', 'mousemove'];
+    events.forEach((evt) => window.addEventListener(evt, handleActivity, { passive: true }));
+    return () => {
+      if (idleTimer) clearTimeout(idleTimer);
+      events.forEach((evt) => window.removeEventListener(evt, handleActivity));
+    };
+  }, [refetch]);
 
   useEffect(() => {
     const handleRealtime = (event) => {
@@ -120,6 +157,16 @@ export default function DashboardPage() {
     window.addEventListener('sia-realtime-update', handleRealtime);
     return () => window.removeEventListener('sia-realtime-update', handleRealtime);
   }, [refetch]);
+
+  const handleManualRefresh = async () => {
+    setManualRefreshing(true);
+    try {
+      const fresh = await getDashboardStats({ force: true });
+      queryClient.setQueryData(['dashboard-stats'], fresh);
+    } finally {
+      setManualRefreshing(false);
+    }
+  };
 
   const statCards = [
     { label: 'Total Siswa', value: stats?.totalStudents ?? 0, icon: Icons.students, tint: '#EFF6FF', color: '#1D4ED8', path: '/dashboard/siswa' },
@@ -176,8 +223,8 @@ export default function DashboardPage() {
         <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-2)', flexWrap: 'wrap' }}>
           <button
             type="button"
-            onClick={() => refetch()}
-            disabled={isFetching}
+            onClick={handleManualRefresh}
+            disabled={isFetching || manualRefreshing}
             style={{
               background: 'var(--color-surface)',
               border: '1px solid var(--color-border)',
@@ -186,11 +233,11 @@ export default function DashboardPage() {
               fontSize: 'var(--font-size-xs)',
               color: 'var(--color-primary)',
               fontWeight: 'var(--font-weight-semibold)',
-              cursor: isFetching ? 'wait' : 'pointer',
-              opacity: isFetching ? 0.7 : 1,
+              cursor: isFetching || manualRefreshing ? 'wait' : 'pointer',
+              opacity: isFetching || manualRefreshing ? 0.7 : 1,
             }}
           >
-            {isFetching ? 'Memuat...' : 'Segarkan Data'}
+            {isFetching || manualRefreshing ? 'Memuat...' : 'Segarkan Data'}
           </button>
           <div style={{
             background: 'var(--color-surface)',
