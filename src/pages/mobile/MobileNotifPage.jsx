@@ -1,15 +1,16 @@
 /* ============================================================
-   MobileNotifPage.jsx — Notifikasi Real-Time dari Backend API
+   MobileNotifPage.jsx — Notifikasi Real-Time Web Client
+   Zero emojis, single-elevation hairline list, tabular timestamps.
    ============================================================ */
 
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { getNotifications, markAllNotificationsRead, markNotificationRead } from '../../services/api';
 
-const EVENT_STYLE = {
-  ALPHA_ALERT: { icon: '⚠️', color: '#DC2626', label: 'Alpha' },
-  BOLOS_ALERT: { icon: '🚨', color: '#D97706', label: 'Bolos' },
-  SYSTEM_TEST: { icon: '📡', color: '#2563EB', label: 'Sistem' },
-  GENERAL: { icon: '🔔', color: '#059669', label: 'Info' },
+const EVENT_META = {
+  ALPHA_ALERT: { label: 'Alpha', color: '#B91C1C' },
+  BOLOS_ALERT: { label: 'Bolos', color: '#B45309' },
+  SYSTEM_TEST: { label: 'Sistem', color: '#1D4ED8' },
+  GENERAL: { label: 'Informasi', color: '#047857' },
 };
 
 export default function MobileNotifPage() {
@@ -34,30 +35,41 @@ export default function MobileNotifPage() {
   const unreadCount = Number(notifRes?.unreadCount) || 0;
 
   return (
-    <div style={{ padding: '16px 20px', animation: 'fadeInUp 0.4s ease' }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '12px', marginBottom: '20px' }}>
+    <div style={{ padding: '20px 16px 32px', maxWidth: '720px', margin: '0 auto' }}>
+      <div
+        style={{
+          display: 'flex',
+          justifyContent: 'space-between',
+          alignItems: 'center',
+          gap: '12px',
+          marginBottom: '16px',
+        }}
+      >
         <div>
-          <h2 style={{ fontSize: '20px', fontWeight: 700, color: '#0F172A', margin: 0 }}>
+          <h1 style={{ fontSize: '20px', fontWeight: 700, color: '#0F172A', letterSpacing: '-0.02em', margin: 0 }}>
             Notifikasi
-          </h2>
-          <p style={{ fontSize: '13px', color: '#64748B', margin: '4px 0 0' }}>
-            {unreadCount} notifikasi belum dibaca
+          </h1>
+          <p style={{ fontSize: '13px', color: '#64748B', margin: '3px 0 0', fontVariantNumeric: 'tabular-nums' }}>
+            {unreadCount > 0 ? `${unreadCount} belum dibaca` : 'Semua notifikasi sudah dibaca'}
           </p>
         </div>
+
         {unreadCount > 0 && (
           <button
             type="button"
             onClick={() => markAllMutation.mutate()}
             disabled={markAllMutation.isPending}
             style={{
-              padding: '7px 12px',
+              minHeight: '44px',
+              padding: '0 14px',
               borderRadius: '10px',
-              border: '1px solid rgba(37, 99, 235, 0.25)',
-              background: '#EFF6FF',
+              border: '1px solid #CBD5E1',
+              background: '#FFFFFF',
               color: '#1D4ED8',
-              fontSize: '12px',
+              fontSize: '13px',
               fontWeight: 600,
-              cursor: 'pointer',
+              cursor: markAllMutation.isPending ? 'wait' : 'pointer',
+              whiteSpace: 'nowrap',
             }}
           >
             Tandai Semua Dibaca
@@ -65,26 +77,18 @@ export default function MobileNotifPage() {
         )}
       </div>
 
-      {isLoading ? (
-        <div style={{ padding: '24px', textAlign: 'center', color: '#64748B', fontSize: '13px' }}>
-          Memuat notifikasi terbaru...
-        </div>
-      ) : items.length === 0 ? (
-        <div style={{
-          padding: '32px 20px',
-          textAlign: 'center',
-          borderRadius: '16px',
-          background: '#FFFFFF',
-          border: '1px solid rgba(0,0,0,0.06)',
-          color: '#64748B',
-          fontSize: '13px',
-        }}>
-          Belum ada notifikasi untuk akun Anda.
-        </div>
-      ) : (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
-          {items.map((notif) => {
-            const meta = EVENT_STYLE[notif.eventType] || EVENT_STYLE.GENERAL;
+      <section className="sia-client-surface" style={{ overflow: 'hidden' }}>
+        {isLoading ? (
+          <div style={{ padding: '28px 18px', textAlign: 'center', color: '#64748B', fontSize: '13.5px' }}>
+            Memuat notifikasi terbaru...
+          </div>
+        ) : items.length === 0 ? (
+          <div style={{ padding: '32px 18px', textAlign: 'center', color: '#64748B', fontSize: '13.5px' }}>
+            Belum ada notifikasi untuk akun Anda.
+          </div>
+        ) : (
+          items.map((notif, idx) => {
+            const meta = EVENT_META[notif.eventType] || EVENT_META.GENERAL;
             const isRead = Boolean(notif.readAt);
             return (
               <button
@@ -96,70 +100,51 @@ export default function MobileNotifPage() {
                 style={{
                   textAlign: 'left',
                   width: '100%',
-                  padding: '14px 16px',
-                  borderRadius: '16px',
-                  background: isRead ? 'rgba(255, 255, 255, 0.85)' : 'rgba(37, 99, 235, 0.05)',
-                  border: `1px solid ${isRead ? 'rgba(0,0,0,0.06)' : 'rgba(37, 99, 235, 0.22)'}`,
-                  boxShadow: '0 2px 8px rgba(0,0,0,0.02)',
+                  padding: '15px 18px',
+                  background: isRead ? 'transparent' : '#F8FAFF',
+                  border: 'none',
+                  borderBottom: idx < items.length - 1 ? '1px solid #EEF1F5' : 'none',
                   display: 'flex',
                   alignItems: 'flex-start',
+                  justifyContent: 'space-between',
                   gap: '12px',
                   cursor: isRead ? 'default' : 'pointer',
                 }}
               >
-                <div style={{
-                  width: '40px',
-                  height: '40px',
-                  borderRadius: '12px',
-                  flexShrink: 0,
-                  background: `${meta.color}18`,
-                  border: `1px solid ${meta.color}40`,
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  fontSize: '18px',
-                }}>
-                  {meta.icon}
-                </div>
-                <div style={{ flex: 1 }}>
-                  <p style={{
-                    fontSize: '13px',
-                    fontWeight: isRead ? 500 : 700,
-                    color: '#0F172A',
-                    margin: '0 0 4px',
-                    lineHeight: 1.4,
-                  }}>
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <div style={{ fontSize: '12px', marginBottom: '3px', fontVariantNumeric: 'tabular-nums' }}>
+                    <span style={{ fontWeight: 600, color: meta.color }}>{meta.label}</span>
+                    <span style={{ color: '#94A3B8' }} aria-hidden="true"> · </span>
+                    <span style={{ color: '#64748B' }}>
+                      {notif.createdAt ? new Date(notif.createdAt).toLocaleString('id-ID') : '-'}
+                    </span>
+                    {!isRead && (
+                      <>
+                        <span style={{ color: '#94A3B8' }} aria-hidden="true"> · </span>
+                        <span style={{ color: '#1D4ED8', fontWeight: 600 }}>Baru</span>
+                      </>
+                    )}
+                  </div>
+                  <div
+                    style={{
+                      fontSize: '14px',
+                      fontWeight: isRead ? 500 : 700,
+                      color: '#0F172A',
+                      marginBottom: '3px',
+                      lineHeight: 1.4,
+                    }}
+                  >
                     {notif.title}
-                  </p>
-                  <p style={{ fontSize: '12px', color: '#475569', margin: '0 0 6px', lineHeight: 1.45 }}>
+                  </div>
+                  <p style={{ fontSize: '13px', color: '#475569', margin: 0, lineHeight: 1.5 }}>
                     {notif.message}
                   </p>
-                  <p style={{ fontSize: '11px', color: '#64748B', margin: 0 }}>
-                    {notif.createdAt ? new Date(notif.createdAt).toLocaleString('id-ID') : '-'}
-                  </p>
                 </div>
-                {!isRead && (
-                  <div style={{
-                    width: '8px',
-                    height: '8px',
-                    borderRadius: '50%',
-                    background: '#2563EB',
-                    flexShrink: 0,
-                    marginTop: '4px',
-                  }} />
-                )}
               </button>
             );
-          })}
-        </div>
-      )}
-
-      <style>{`
-        @keyframes fadeInUp {
-          from { opacity: 0; transform: translateY(16px); }
-          to   { opacity: 1; transform: translateY(0); }
-        }
-      `}</style>
+          })
+        )}
+      </section>
     </div>
   );
 }

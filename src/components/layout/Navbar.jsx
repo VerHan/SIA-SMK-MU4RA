@@ -1,149 +1,178 @@
 /* ============================================================
    Navbar — Navigasi publik (header utama website)
-   
-   Tampil di halaman publik (beranda, profil, berita, kejuruan).
-   Responsive: hamburger menu di mobile.
+   Kontrak 3 zona: [Logo & Nama Sekolah] — [4 Link Navigasi] — [CTA PPDB]
+   Tidak menyediakan tombol portal/login demi keamanan akses internal.
    ============================================================ */
 
 import { useState } from 'react';
-import { Link, NavLink, useNavigate } from 'react-router-dom';
-import { SCHOOL_INFO, PUBLIC_NAV_ITEMS } from '../../config/constants';
-import { useAuth } from '../../hooks/useAuth';
-import { getResumePathForUser } from '../../utils/sessionRouting';
-import Button from '../ui/Button';
+import { Link, NavLink } from 'react-router-dom';
+import { SCHOOL_INFO } from '../../config/constants';
 import SmkLogoEmblem from '../shared/SmkLogoEmblem';
+
+const NAV_LINKS = [
+  { label: 'Beranda', path: '/' },
+  { label: 'Profil', path: '/profil' },
+  { label: 'Kejuruan', path: '/kejuruan' },
+  { label: 'Berita', path: '/berita' },
+];
 
 export default function Navbar() {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-  const { isAuthenticated, user } = useAuth();
-  const navigate = useNavigate();
-
-  const getPortalDestination = () => {
-    if (!isAuthenticated || !user) return '/login';
-    return getResumePathForUser(user);
-  };
-
-  const getPortalLabel = () => {
-    if (!isAuthenticated) return '🔑 Login SIA';
-    if (user?.role === 'admin') return '⚙️ Dashboard Admin';
-    if (user?.role === 'wali_murid') return '👨‍👩‍👧 Portal Wali';
-    return '📱 Portal Guru';
-  };
 
   return (
-    <nav style={{
-      position: 'sticky',
-      top: 0,
-      zIndex: 'var(--z-navbar)',
-      background: 'rgba(255, 255, 255, 0.95)',
-      backdropFilter: 'blur(16px)',
-      WebkitBackdropFilter: 'blur(16px)',
-      borderBottom: '1px solid var(--color-border-light)',
-      height: 'var(--navbar-height)',
-    }}>
-      <div style={{
-        maxWidth: 'var(--max-content-width)',
-        margin: '0 auto',
-        padding: '0 var(--space-6)',
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'space-between',
-        height: '100%',
-      }}>
-        {/* Logo & School Name */}
-        <Link to="/" style={{
+    <nav
+      style={{
+        position: 'sticky',
+        top: 0,
+        zIndex: 'var(--z-navbar)',
+        background: 'rgba(255, 255, 255, 0.96)',
+        backdropFilter: 'blur(12px)',
+        WebkitBackdropFilter: 'blur(12px)',
+        borderBottom: '1px solid #E2E8F0',
+        height: 'var(--navbar-height)',
+      }}
+    >
+      <div
+        style={{
+          maxWidth: 'var(--max-content-width)',
+          margin: '0 auto',
+          padding: '0 var(--space-6)',
           display: 'flex',
           alignItems: 'center',
-          gap: 'var(--space-3)',
-          textDecoration: 'none',
-          color: 'var(--color-text)',
-        }}>
-          <SmkLogoEmblem size="sm" />
-          <div>
-            <div style={{
-              fontWeight: 'var(--font-weight-bold)',
-              fontSize: 'var(--font-size-base)',
-              lineHeight: 1.2,
-            }}>
-              {SCHOOL_INFO.shortName}
-            </div>
-            <div style={{
-              fontSize: 'var(--font-size-xs)',
-              color: 'var(--color-text-muted)',
-              lineHeight: 1.2,
-            }}>
-              Sistem Informasi Akademik
-            </div>
-          </div>
+          justifyContent: 'space-between',
+          gap: '2rem',
+          height: '100%',
+        }}
+      >
+        {/* Zona 1: Logo Resmi & Nama Sekolah (1 baris bersih tanpa subjudul) */}
+        <Link
+          to="/"
+          style={{
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: '10px',
+            textDecoration: 'none',
+            color: '#0F172A',
+            whiteSpace: 'nowrap',
+            flexShrink: 0,
+          }}
+        >
+          <SmkLogoEmblem size="sm" surface="light" />
+          <span
+            style={{
+              fontWeight: 700,
+              fontSize: '0.98rem',
+              letterSpacing: '-0.02em',
+              color: '#0F172A',
+              whiteSpace: 'nowrap',
+            }}
+          >
+            {SCHOOL_INFO.name}
+          </span>
         </Link>
 
-        {/* Desktop Navigation */}
-        <div style={{
-          display: 'flex',
-          alignItems: 'center',
-          gap: 'var(--space-1)',
-        }}
+        {/* Zona 2: 4 Link Navigasi Teks Satu Baris */}
+        <div
           className="desktop-nav"
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: '4px',
+          }}
         >
-          {PUBLIC_NAV_ITEMS.map(item => (
+          {NAV_LINKS.map((item) => (
             <NavLink
               key={item.path}
               to={item.path}
               end={item.path === '/'}
               className={({ isActive }) => `nav-desktop-link ${isActive ? 'active' : ''}`}
+              style={{ whiteSpace: 'nowrap', flexShrink: 0 }}
             >
               {item.label}
             </NavLink>
           ))}
+        </div>
 
-          <div style={{ width: '1px', height: '24px', background: 'var(--color-border)', margin: '0 var(--space-3)' }} />
-
-          {/* Bubble Login SIA — Selalu Berwarna Biru & Menonjol */}
-          <button
-            type="button"
-            onClick={() => navigate(getPortalDestination())}
-            className="nav-login-bubble"
+        {/* Zona 3: 1 Aksi Utama Publik (PPDB) */}
+        <div className="desktop-nav" style={{ flexShrink: 0 }}>
+          <Link
+            to="/ppdb"
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              minHeight: '40px',
+              padding: '0 18px',
+              borderRadius: '10px',
+              background: '#1D4ED8',
+              color: '#FFFFFF',
+              fontSize: '0.85rem',
+              fontWeight: 600,
+              textDecoration: 'none',
+              whiteSpace: 'nowrap',
+              transition: 'background-color 180ms cubic-bezier(0.16, 1, 0.3, 1)',
+            }}
+            onMouseEnter={(e) => {
+              e.currentTarget.style.background = '#1E40AF';
+            }}
+            onMouseLeave={(e) => {
+              e.currentTarget.style.background = '#1D4ED8';
+            }}
           >
-            {getPortalLabel()}
-          </button>
+            Daftar PPDB
+          </Link>
         </div>
 
         {/* Mobile Hamburger */}
         <button
+          type="button"
           className="mobile-menu-btn"
-          onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
+          onClick={() => setMobileMenuOpen((prev) => !prev)}
           style={{
             display: 'none',
             flexDirection: 'column',
+            alignItems: 'center',
+            justifyContent: 'center',
             gap: '5px',
-            padding: 'var(--space-2)',
+            width: '44px',
+            height: '44px',
             background: 'transparent',
             border: 'none',
             cursor: 'pointer',
           }}
-          aria-label="Toggle menu"
+          aria-label="Buka menu navigasi"
+          aria-expanded={mobileMenuOpen}
         >
-          <span style={{
-            width: '22px', height: '2px',
-            background: 'var(--color-text)',
-            borderRadius: '2px',
-            transition: 'all var(--transition-fast)',
-            transform: mobileMenuOpen ? 'rotate(45deg) translateY(7px)' : 'none',
-          }} />
-          <span style={{
-            width: '22px', height: '2px',
-            background: 'var(--color-text)',
-            borderRadius: '2px',
-            transition: 'all var(--transition-fast)',
-            opacity: mobileMenuOpen ? 0 : 1,
-          }} />
-          <span style={{
-            width: '22px', height: '2px',
-            background: 'var(--color-text)',
-            borderRadius: '2px',
-            transition: 'all var(--transition-fast)',
-            transform: mobileMenuOpen ? 'rotate(-45deg) translateY(-7px)' : 'none',
-          }} />
+          <span
+            style={{
+              width: '20px',
+              height: '2px',
+              background: '#0F172A',
+              borderRadius: '2px',
+              transition: 'transform 180ms ease, opacity 180ms ease',
+              transform: mobileMenuOpen ? 'rotate(45deg) translateY(7px)' : 'none',
+            }}
+          />
+          <span
+            style={{
+              width: '20px',
+              height: '2px',
+              background: '#0F172A',
+              borderRadius: '2px',
+              transition: 'transform 180ms ease, opacity 180ms ease',
+              opacity: mobileMenuOpen ? 0 : 1,
+            }}
+          />
+          <span
+            style={{
+              width: '20px',
+              height: '2px',
+              background: '#0F172A',
+              borderRadius: '2px',
+              transition: 'transform 180ms ease, opacity 180ms ease',
+              transform: mobileMenuOpen ? 'rotate(-45deg) translateY(-7px)' : 'none',
+            }}
+          />
         </button>
       </div>
 
@@ -156,17 +185,17 @@ export default function Navbar() {
             top: 'var(--navbar-height)',
             left: 0,
             right: 0,
-            background: 'var(--color-surface)',
-            borderBottom: '1px solid var(--color-border)',
-            padding: 'var(--space-4) var(--space-6)',
+            background: '#FFFFFF',
+            borderBottom: '1px solid #E2E8F0',
+            padding: '12px 24px 20px',
             display: 'flex',
             flexDirection: 'column',
-            gap: 'var(--space-2)',
-            animation: 'fadeInDown 200ms ease',
-            boxShadow: 'var(--shadow-lg)',
+            gap: '6px',
+            animation: 'fadeInDown 180ms ease',
+            boxShadow: '0 14px 32px rgba(15, 23, 42, 0.08)',
           }}
         >
-          {PUBLIC_NAV_ITEMS.map(item => (
+          {NAV_LINKS.map((item) => (
             <NavLink
               key={item.path}
               to={item.path}
@@ -177,23 +206,30 @@ export default function Navbar() {
               {item.label}
             </NavLink>
           ))}
-          <button
-            type="button"
-            onClick={() => {
-              setMobileMenuOpen(false);
-              navigate(getPortalDestination());
+          <Link
+            to="/ppdb"
+            onClick={() => setMobileMenuOpen(false)}
+            style={{
+              marginTop: '8px',
+              display: 'inline-flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              minHeight: '44px',
+              borderRadius: '10px',
+              background: '#1D4ED8',
+              color: '#FFFFFF',
+              fontWeight: 600,
+              fontSize: '0.9rem',
+              textDecoration: 'none',
             }}
-            className="nav-login-bubble"
-            style={{ width: '100%', justifyContent: 'center', marginTop: 'var(--space-2)' }}
           >
-            {getPortalLabel()}
-          </button>
+            Daftar PPDB
+          </Link>
         </div>
       )}
 
-      {/* Responsive CSS for hamburger */}
       <style>{`
-        @media (max-width: 768px) {
+        @media (max-width: 820px) {
           .desktop-nav { display: none !important; }
           .mobile-menu-btn { display: flex !important; }
         }

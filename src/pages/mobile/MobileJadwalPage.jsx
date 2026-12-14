@@ -1,6 +1,7 @@
 /* ============================================================
-   MobileJadwalPage.jsx — Jadwal Mengajar Mobile PWA
-   Tersinkronisasi dengan /api/jadwal & /api/master-sesi
+   MobileJadwalPage.jsx — Jadwal Mengajar Web Client
+   Clean segmented day strip, single-elevation hairline rows,
+   tabular JetBrains Mono time readouts.
    ============================================================ */
 
 import { useState, useMemo } from 'react';
@@ -30,24 +31,40 @@ export default function MobileJadwalPage() {
 
   const mySchedule = useMemo(() => {
     return allSchedule
-      .filter(s => s.day === activeDay && ((user?.teacherId && s.teacherId === user.teacherId) || s.teacher === user?.name))
+      .filter((s) => s.day === activeDay && ((user?.teacherId && s.teacherId === user.teacherId) || s.teacher === user?.name))
       .sort((a, b) => (a.jamKe || 0) - (b.jamKe || 0));
   }, [allSchedule, activeDay, user?.teacherId, user?.name]);
 
   const getSlotTime = (jamKe) => {
-    const slot = timeSlots.find(t => t.type === 'pelajaran' && Number(t.jamKe) === Number(jamKe));
+    const slot = timeSlots.find((t) => t.type === 'pelajaran' && Number(t.jamKe) === Number(jamKe));
     return slot ? `${slot.start} – ${slot.end}` : `Jam ke-${jamKe}`;
   };
 
   return (
-    <div style={{ padding: '16px', animation: 'fadeInUp 0.25s ease' }}>
-      <h2 style={{ fontSize: '20px', fontWeight: 800, color: '#0F172A', margin: '0 0 2px' }}>Jadwal Mengajar</h2>
-      <p style={{ fontSize: '13px', color: '#64748B', margin: '0 0 16px' }}>
-        {user?.name?.split(',')[0]}
-      </p>
+    <div style={{ padding: '20px 16px 28px' }}>
+      <div style={{ marginBottom: '16px' }}>
+        <h1 style={{ fontSize: '20px', fontWeight: 700, color: '#0F172A', letterSpacing: '-0.02em', margin: '0 0 3px' }}>
+          Jadwal Mengajar
+        </h1>
+        <p style={{ fontSize: '13px', color: '#64748B', margin: 0 }}>
+          {user?.name?.split(',')[0]} · {activeDay}
+        </p>
+      </div>
 
-      {/* Day Selector (>= 44px touch targets) */}
-      <div style={{ display: 'grid', gridTemplateColumns: `repeat(${DAYS.length}, 1fr)`, gap: '6px', marginBottom: '18px' }}>
+      {/* Segmented Day Selector (>= 44px touch targets) */}
+      <div
+        role="tablist"
+        aria-label="Pilih hari"
+        style={{
+          display: 'grid',
+          gridTemplateColumns: `repeat(${DAYS.length}, minmax(0, 1fr))`,
+          gap: '4px',
+          padding: '4px',
+          borderRadius: '12px',
+          background: '#E8ECF2',
+          marginBottom: '18px',
+        }}
+      >
         {DAYS.map((day) => {
           const isActive = day === activeDay;
           const isToday = day === todayName;
@@ -55,16 +72,21 @@ export default function MobileJadwalPage() {
             <button
               key={day}
               type="button"
+              role="tab"
+              aria-selected={isActive}
               onClick={() => setActiveDay(day)}
               style={{
                 minHeight: '44px',
-                borderRadius: '12px',
-                border: isActive ? '1px solid #2563EB' : '1px solid #E2E8F0',
-                background: isActive ? '#2563EB' : '#FFFFFF',
-                color: isActive ? '#FFFFFF' : isToday ? '#2563EB' : '#475569',
+                borderRadius: '9px',
+                border: 'none',
+                background: isActive ? '#FFFFFF' : 'transparent',
+                color: isActive ? '#1D4ED8' : isToday ? '#0F172A' : '#475569',
+                boxShadow: isActive ? '0 1px 2px rgba(15, 23, 42, 0.08)' : 'none',
                 fontSize: '13px',
                 fontWeight: isActive || isToday ? 700 : 500,
                 cursor: 'pointer',
+                whiteSpace: 'nowrap',
+                transition: 'background-color 150ms ease, color 150ms ease',
               }}
             >
               {DAY_SHORT[day] || day}
@@ -73,67 +95,70 @@ export default function MobileJadwalPage() {
         })}
       </div>
 
-      {/* Schedule List */}
-      {isLoading ? (
-        <div style={{ textAlign: 'center', color: '#64748B', padding: '40px 0', fontSize: '14px' }}>
-          Memuat jadwal...
-        </div>
-      ) : mySchedule.length === 0 ? (
-        <div style={{
-          textAlign: 'center',
-          padding: '36px 20px',
-          borderRadius: '16px',
-          background: '#FFFFFF',
-          border: '1px solid #E2E8F0',
-        }}>
-          <p style={{ color: '#475569', fontSize: '14px', fontWeight: 600, margin: '0 0 4px' }}>
-            Tidak ada jadwal mengajar
-          </p>
-          <p style={{ color: '#94A3B8', fontSize: '12px', margin: 0 }}>
-            Hari {activeDay} belum ada sesi pelajaran yang ditugaskan.
-          </p>
-        </div>
-      ) : (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
-          {mySchedule.map((sched, i) => (
-            <div key={sched.id || i} style={{
-              padding: '14px 16px',
-              borderRadius: '14px',
-              background: '#FFFFFF',
-              border: '1px solid #E2E8F0',
-              display: 'flex',
-              alignItems: 'center',
-              gap: '14px',
-            }}>
-              <div style={{
-                width: '46px',
-                height: '46px',
-                borderRadius: '12px',
-                background: '#EFF6FF',
-                border: '1px solid #BFDBFE',
+      {/* Schedule List Surface */}
+      <section className="sia-client-surface" style={{ overflow: 'hidden' }}>
+        {isLoading ? (
+          <div style={{ textAlign: 'center', color: '#64748B', padding: '36px 16px', fontSize: '13.5px' }}>
+            Memuat jadwal mengajar...
+          </div>
+        ) : mySchedule.length === 0 ? (
+          <div style={{ textAlign: 'center', padding: '36px 20px' }}>
+            <p style={{ color: '#0F172A', fontSize: '14.5px', fontWeight: 600, margin: '0 0 4px' }}>
+              Tidak ada jadwal mengajar
+            </p>
+            <p style={{ color: '#64748B', fontSize: '13px', margin: 0 }}>
+              Hari {activeDay} belum ada sesi pelajaran yang ditugaskan.
+            </p>
+          </div>
+        ) : (
+          mySchedule.map((sched, i) => (
+            <div
+              key={sched.id || i}
+              style={{
+                padding: '15px 18px',
+                borderBottom: i < mySchedule.length - 1 ? '1px solid #EEF1F5' : 'none',
                 display: 'flex',
-                flexDirection: 'column',
                 alignItems: 'center',
-                justifyContent: 'center',
-                flexShrink: 0,
-                fontVariantNumeric: 'tabular-nums',
-              }}>
-                <span style={{ fontSize: '10px', color: '#1D4ED8', fontWeight: 600, lineHeight: 1 }}>Jam</span>
-                <span style={{ fontSize: '16px', fontWeight: 800, color: '#1D4ED8', lineHeight: 1.1 }}>{sched.jamKe || i + 1}</span>
+                gap: '14px',
+              }}
+            >
+              <div
+                style={{
+                  minWidth: '52px',
+                  padding: '6px 8px',
+                  borderRadius: '10px',
+                  background: '#F1F5F9',
+                  textAlign: 'center',
+                  flexShrink: 0,
+                  fontVariantNumeric: 'tabular-nums',
+                }}
+              >
+                <div style={{ fontSize: '10.5px', color: '#64748B', fontWeight: 500, lineHeight: 1.1 }}>Jam</div>
+                <div style={{ fontFamily: 'var(--font-mono)', fontSize: '15px', fontWeight: 600, color: '#0F172A', lineHeight: 1.2 }}>
+                  {sched.jamKe || i + 1}
+                </div>
               </div>
 
               <div style={{ flex: 1, minWidth: 0 }}>
-                <p style={{ fontSize: '14px', fontWeight: 700, color: '#0F172A', margin: '0 0 3px' }}>
+                <div style={{ fontSize: '14.5px', fontWeight: 600, color: '#0F172A', marginBottom: '2px' }}>
                   {sched.subject || 'Mata Pelajaran'}
-                </p>
-                <p style={{ fontSize: '12px', color: '#64748B', margin: 0, fontVariantNumeric: 'tabular-nums' }}>
-                  {sched.class} · {getSlotTime(sched.jamKe)} {sched.room ? `· ${sched.room}` : ''}
-                </p>
+                </div>
+                <div style={{ fontSize: '12.5px', color: '#64748B', fontVariantNumeric: 'tabular-nums' }}>
+                  <span>{sched.class}</span>
+                  <span aria-hidden="true"> · </span>
+                  <span style={{ fontFamily: 'var(--font-mono)', fontSize: '12px' }}>{getSlotTime(sched.jamKe)}</span>
+                  {sched.room && (
+                    <>
+                      <span aria-hidden="true"> · </span>
+                      <span>{sched.room}</span>
+                    </>
+                  )}
+                </div>
               </div>
             </div>
-          ))}
-        </div>
-      )}
+          ))
+        )}
+      </section>
     </div>
   );
 }

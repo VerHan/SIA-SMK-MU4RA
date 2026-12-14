@@ -104,50 +104,34 @@ export default function MobileGuardianPage() {
   return (
     <div style={{ padding: '16px 16px 28px', display: 'flex', flexDirection: 'column', gap: '14px' }}>
       {/* Child Identity Card */}
-      <div style={{
-        background: 'linear-gradient(135deg, #1E3A8A 0%, #2563EB 100%)',
-        borderRadius: '20px',
-        padding: '18px 18px',
-        color: 'white',
-        boxShadow: '0 8px 24px rgba(37, 99, 235, 0.22)',
-      }}>
+      <div className="sia-client-surface" style={{ padding: '18px 20px' }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '12px' }}>
           <div>
-            <div style={{ fontSize: '11px', opacity: 0.85, fontWeight: 600, letterSpacing: '0.4px', textTransform: 'uppercase' }}>
-              Portal Pantau Wali Murid
+            <div style={{ fontSize: '12.5px', color: '#1D4ED8', fontWeight: 600 }}>
+              Pemantauan Wali Murid
             </div>
-            <h1 style={{ fontSize: '19px', fontWeight: 800, marginTop: '4px', lineHeight: 1.25, color: '#FFFFFF' }}>
+            <h1 style={{ fontSize: '19px', fontWeight: 700, margin: '3px 0 4px', lineHeight: 1.25, color: '#0F172A', letterSpacing: '-0.02em' }}>
               {student.name}
             </h1>
-            <div style={{ fontSize: '12px', opacity: 0.9, marginTop: '4px' }}>
-              Kelas {student.class} • NIS {student.nomor}
+            <div style={{ fontSize: '12.5px', color: '#64748B', fontVariantNumeric: 'tabular-nums' }}>
+              Kelas {student.class} · NIS {student.nomor}
             </div>
           </div>
-          <span style={{
-            padding: '4px 10px',
-            borderRadius: '8px',
-            background: 'rgba(255,255,255,0.16)',
-            fontSize: '11px',
-            fontWeight: 700,
-            whiteSpace: 'nowrap',
-          }}>
-            Read-Only
-          </span>
         </div>
 
         {homeroomTeacher && (
           <div style={{
-            marginTop: '12px',
-            paddingTop: '10px',
-            borderTop: '1px solid rgba(255,255,255,0.18)',
-            fontSize: '12px',
+            marginTop: '14px',
+            paddingTop: '12px',
+            borderTop: '1px solid #EEF1F5',
+            fontSize: '13px',
             display: 'flex',
             justifyContent: 'space-between',
             alignItems: 'center',
             gap: '8px',
           }}>
-            <span style={{ opacity: 0.85 }}>Wali Kelas:</span>
-            <strong>{homeroomTeacher.name}</strong>
+            <span style={{ color: '#64748B' }}>Wali Kelas</span>
+            <strong style={{ color: '#0F172A', fontWeight: 600 }}>{homeroomTeacher.name}</strong>
           </div>
         )}
       </div>

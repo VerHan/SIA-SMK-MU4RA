@@ -1,6 +1,7 @@
 /* ============================================================
-   MobileAbsenGPSPage.jsx — Absen GPS untuk Guru (Mobile)
-   Wrapper dari AbsenGuruGPSPage dengan styling mobile
+   MobileAbsenGPSPage.jsx — Presensi Lokasi Guru (Web Client)
+   Anti-slop institutional UI: zero emojis, zero pill capsules,
+   tabular JetBrains Mono readouts, >= 48px primary touch CTAs.
    ============================================================ */
 
 import { useState, useEffect } from 'react';
@@ -17,61 +18,27 @@ import {
 import { SCHOOL_GEOFENCE } from '../../config/constants';
 import { evaluateClientGeofence, requestCurrentPosition } from '../../utils/geolocation';
 
-function getStatusBadgeConfig(status, hasCheckedIn) {
+function getStatusDisplay(status, hasCheckedIn) {
   if (!hasCheckedIn) {
-    return {
-      label: 'Belum Absen',
-      icon: '⏳',
-      color: '#D97706',
-      bg: 'rgba(245, 158, 11, 0.08)',
-      border: 'rgba(245, 158, 11, 0.25)',
-    };
+    return { label: 'Belum Absen', color: '#B45309' };
   }
-
   const s = (status || '').toLowerCase();
   if (s === 'hadir' || s.includes('hadir') || s.includes('tepat')) {
-    return {
-      label: 'Hadir',
-      icon: '✅',
-      color: '#059669',
-      bg: 'rgba(5, 150, 105, 0.08)',
-      border: 'rgba(5, 150, 105, 0.25)',
-    };
+    return { label: 'Hadir', color: '#047857' };
   }
   if (s.includes('izin') || s.includes('ijin')) {
-    return {
-      label: 'Izin',
-      icon: '📝',
-      color: '#2563EB',
-      bg: 'rgba(37, 99, 235, 0.08)',
-      border: 'rgba(37, 99, 235, 0.25)',
-    };
+    return { label: 'Izin', color: '#1D4ED8' };
   }
   if (s.includes('sakit')) {
-    return {
-      label: 'Sakit',
-      icon: '🏥',
-      color: '#EA580C',
-      bg: 'rgba(234, 88, 12, 0.08)',
-      border: 'rgba(234, 88, 12, 0.25)',
-    };
+    return { label: 'Sakit', color: '#B45309' };
+  }
+  if (s.includes('tugas_luar')) {
+    return { label: 'Tugas Luar', color: '#1D4ED8' };
   }
   if (s.includes('alpha') || s.includes('alpa')) {
-    return {
-      label: 'Alpha',
-      icon: '❌',
-      color: '#DC2626',
-      bg: 'rgba(220, 38, 38, 0.08)',
-      border: 'rgba(220, 38, 38, 0.25)',
-    };
+    return { label: 'Alpha', color: '#B91C1C' };
   }
-  return {
-    label: status || 'Hadir',
-    icon: '✅',
-    color: '#059669',
-    bg: 'rgba(5, 150, 105, 0.08)',
-    border: 'rgba(5, 150, 105, 0.25)',
-  };
+  return { label: status || 'Hadir', color: '#047857' };
 }
 
 export default function MobileAbsenGPSPage() {
@@ -85,20 +52,19 @@ export default function MobileAbsenGPSPage() {
   const [locating, setLocating] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [message, setMessage] = useState(null);
-  /* Baca dari cache lokal terlebih dahulu (0ms delay) */
   const [todayRecord, setTodayRecord] = useState(() => getCachedAttendance(user?.name, today));
-  const [permissionStatus, setPermissionStatus] = useState('unknown'); // 'unknown' | 'granted' | 'denied' | 'prompt'
+  const [permissionStatus, setPermissionStatus] = useState('unknown');
 
   const hasCheckedIn = Boolean(todayRecord?.timeIn);
-  const statusConfig = getStatusBadgeConfig(todayRecord?.status, hasCheckedIn);
+  const statusDisplay = getStatusDisplay(todayRecord?.status, hasCheckedIn);
 
   /* Cek status permission GPS saat halaman dimuat & auto-deteksi jika izin sudah aktif */
   useEffect(() => {
     let active = true;
     if (navigator.permissions && navigator.permissions.query) {
-      navigator.permissions.query({ name: 'geolocation' }).then(result => {
+      navigator.permissions.query({ name: 'geolocation' }).then((result) => {
         if (!active) return;
-        setPermissionStatus(result.state); // 'granted', 'denied', atau 'prompt'
+        setPermissionStatus(result.state);
         result.onchange = () => setPermissionStatus(result.state);
         if (result.state === 'granted') {
           setLocating(true);
@@ -121,16 +87,15 @@ export default function MobileAbsenGPSPage() {
   useEffect(() => {
     if (!user?.name) return;
 
-    // Cek ulang cache jika ada pembaruan
     const cached = getCachedAttendance(user.name, today);
     if (cached) setTodayRecord(cached);
 
     const syncFromServer = () => {
-      getTeacherAttendance(today, user.name, user.teacherId).then(data => {
+      getTeacherAttendance(today, user.name, user.teacherId).then((data) => {
         if (!Array.isArray(data)) return;
         const normalizedUserName = String(user.name || '').trim().toLowerCase();
         const rec =
-          data.find(r =>
+          data.find((r) =>
             ((user.teacherId && r.teacherId === user.teacherId) ||
               String(r.teacherName || r.guruName || '').trim().toLowerCase() === normalizedUserName) &&
             (r.date === today || r.tanggal === today)
@@ -143,14 +108,13 @@ export default function MobileAbsenGPSPage() {
           setTodayRecord(null);
           removeCachedAttendance(user.name, today);
         }
-      }).catch(err => {
+      }).catch((err) => {
         console.warn('Background attendance fetch error:', err);
       });
     };
 
     syncFromServer();
 
-    // Dengarkan event pembaruan presensi dari tab/halaman lain
     const handleUpdate = (e) => {
       if (e.detail?.teacherName === user.name && e.detail?.date === today) {
         setTodayRecord(e.detail.record);
@@ -188,8 +152,8 @@ export default function MobileAbsenGPSPage() {
       setMessage({
         type: nextProx.isWithin ? 'success' : 'error',
         text: nextProx.isWithin
-          ? `Lokasi berhasil terdeteksi di dalam area sekolah! (Jarak ${nextProx.distanceMeters}m, akurasi ±${result.coords.accuracy}m)`
-          : `Lokasi terdeteksi ${nextProx.distanceMeters}m dari sekolah (radius maksimal ${schoolGeofence.radiusMeters}m, akurasi ±${result.coords.accuracy}m).`,
+          ? `Lokasi terverifikasi di dalam area sekolah (jarak ${nextProx.distanceMeters} m, akurasi ±${result.coords.accuracy} m).`
+          : `Lokasi terdeteksi ${nextProx.distanceMeters} m dari sekolah (batas radius ${schoolGeofence.radiusMeters} m, akurasi ±${result.coords.accuracy} m).`,
       });
     } else {
       if (result.code === 'PERMISSION_DENIED') {
@@ -206,7 +170,7 @@ export default function MobileAbsenGPSPage() {
     }
 
     if (!isWithin) {
-      setMessage({ type: 'error', text: `Anda berada di luar area sekolah (${distance}m). Jarak maksimal yang diizinkan ${schoolGeofence.radiusMeters}m.` });
+      setMessage({ type: 'error', text: `Anda berada di luar area sekolah (${distance} m). Batas radius maksimal ${schoolGeofence.radiusMeters} m.` });
       return;
     }
 
@@ -215,12 +179,11 @@ export default function MobileAbsenGPSPage() {
       timeZone: 'Asia/Jakarta',
       hour: '2-digit',
       minute: '2-digit',
-      hour12: false
+      hour12: false,
     }).replace('.', ':');
 
     const previousRecord = todayRecord;
 
-    // 1. OPTIMISTIC UPDATE: Langsung update UI dan simpan ke cache lokal (0ms respon)
     const optimisticRecord = {
       ...(previousRecord || {}),
       teacherName: user?.name,
@@ -240,7 +203,7 @@ export default function MobileAbsenGPSPage() {
     setTodayRecord(optimisticRecord);
     setCachedAttendance(user?.name, today, optimisticRecord);
     setSubmitting(true);
-    setMessage({ type: 'success', text: `Menyimpan presensi ${type === 'in' ? 'masuk' : 'pulang'}...` });
+    setMessage({ type: 'info', text: `Menyimpan presensi ${type === 'in' ? 'masuk' : 'pulang'}...` });
 
     const rollbackOptimistic = () => {
       setTodayRecord(previousRecord || null);
@@ -251,7 +214,6 @@ export default function MobileAbsenGPSPage() {
       }
     };
 
-    // 2. Kirim ke database dan tunggu konfirmasi server (tidak ada sukses palsu saat offline)
     try {
       const res = await submitTeacherAttendance({
         teacherName: user?.name,
@@ -261,7 +223,7 @@ export default function MobileAbsenGPSPage() {
       });
 
       if (res.success) {
-        setMessage({ type: 'success', text: res.message || 'Presensi berhasil disimpan!' });
+        setMessage({ type: 'success', text: res.message || 'Presensi berhasil disimpan.' });
         if (res.record) {
           setTodayRecord(res.record);
           setCachedAttendance(user?.name, today, res.record);
@@ -269,7 +231,6 @@ export default function MobileAbsenGPSPage() {
             window.dispatchEvent(new CustomEvent('sia-user-roles-updated'));
           }
         }
-        /* Reset koordinat setelah absen berhasil agar sesi pulang wajib deteksi ulang di area sekolah */
         setCoords(null);
       } else {
         if (res.geofence) {
@@ -288,195 +249,303 @@ export default function MobileAbsenGPSPage() {
       rollbackOptimistic();
       setMessage({
         type: 'error',
-        text: 'Gagal terhubung ke server. Presensi belum tersimpan — periksa koneksi internet lalu tekan tombol Absen lagi.',
+        text: 'Gagal terhubung ke server. Presensi belum tersimpan — periksa koneksi internet lalu coba lagi.',
       });
     } finally {
       setSubmitting(false);
     }
   };
 
+  const canCheckIn = Boolean(coords && !submitting && !todayRecord?.timeIn && isWithin);
+  const canCheckOut = Boolean(coords && !submitting && todayRecord?.timeIn && !todayRecord?.timeOut && isWithin);
+
   return (
-    <div style={{ padding: '16px 20px', animation: 'fadeInUp 0.4s ease' }}>
-      <h2 style={{ fontSize: '20px', fontWeight: 700, color: '#0F172A', margin: '0 0 4px' }}>Absen GPS</h2>
-      <p style={{ fontSize: '13px', color: '#64748B', margin: '0 0 14px' }}>
-        Absensi berbasis geolokasi sekolah
-      </p>
+    <div style={{ padding: '20px 16px 28px' }}>
+      <div style={{ marginBottom: '18px' }}>
+        <h1 style={{ fontSize: '20px', fontWeight: 700, color: '#0F172A', letterSpacing: '-0.02em', margin: '0 0 3px' }}>
+          Absen GPS
+        </h1>
+        <p style={{ fontSize: '13px', color: '#64748B', margin: 0, fontVariantNumeric: 'tabular-nums' }}>
+          Presensi berbasis geolokasi sekolah · Radius {schoolGeofence.radiusMeters} m
+        </p>
+      </div>
 
       {/* Permission Warning */}
       {permissionStatus === 'denied' && (
-        <div style={{
-          padding: '14px 16px', borderRadius: '16px', marginBottom: '12px',
-          background: 'rgba(239, 68, 68, 0.08)', border: '1px solid rgba(239,68,68,0.2)',
-        }}>
-          <p style={{ fontSize: '13px', fontWeight: 600, color: '#DC2626', margin: '0 0 6px' }}>
-            ⛔ Izin Lokasi Ditolak
-          </p>
-          <p style={{ fontSize: '12px', color: '#64748B', margin: '0 0 6px', lineHeight: '1.4' }}>
-            Browser memblokir akses lokasi. Silakan izinkan akses lokasi di browser lalu refresh.
+        <div
+          role="alert"
+          style={{
+            padding: '14px 16px',
+            borderRadius: '12px',
+            marginBottom: '16px',
+            background: '#FEF2F2',
+            border: '1px solid #FECACA',
+          }}
+        >
+          <div style={{ fontSize: '13.5px', fontWeight: 600, color: '#B91C1C', marginBottom: '4px' }}>
+            Izin lokasi diblokir browser
+          </div>
+          <p style={{ fontSize: '12.5px', color: '#7F1D1D', margin: 0, lineHeight: 1.5 }}>
+            Aktifkan izin lokasi untuk situs ini di pengaturan browser Anda lalu muat ulang halaman.
           </p>
         </div>
       )}
 
-      {/* ── CARD STATUS KEHADIRAN PERMANEN (COMPACT & HEMAT RUANG) ── */}
-      <div style={{
-        padding: '12px 16px',
-        borderRadius: '16px',
-        marginBottom: '12px',
-        background: '#FFFFFF',
-        border: '1px solid rgba(0, 0, 0, 0.07)',
-        boxShadow: '0 2px 10px rgba(0, 0, 0, 0.03)',
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'space-between',
-        gap: '12px',
-      }}>
-        {/* Kiri: Status Kehadiran (Belum Absen / Hadir / Izin / Sakit) */}
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '3px', minWidth: 0 }}>
-          <span style={{ fontSize: '10px', fontWeight: 600, color: '#64748B', letterSpacing: '0.4px', textTransform: 'uppercase' }}>
-            Status Kehadiran
-          </span>
-          <div style={{
-            display: 'inline-flex',
-            alignItems: 'center',
-            gap: '5px',
-            padding: '3px 10px',
-            borderRadius: '20px',
-            background: statusConfig.bg,
-            border: `1px solid ${statusConfig.border}`,
-            width: 'fit-content',
-          }}>
-            <span style={{ fontSize: '11px' }}>{statusConfig.icon}</span>
-            <span style={{ fontSize: '12px', fontWeight: 700, color: statusConfig.color }}>
-              {statusConfig.label}
+      <div className="sia-client-gps-grid">
+        {/* Left/Top: Geofence Verification & Action Controls */}
+        <section className="sia-client-surface" style={{ padding: '20px' }}>
+          <div style={{ display: 'flex', alignItems: 'flex-start', gap: '12px', marginBottom: '16px' }}>
+            <div
+              style={{
+                width: '40px',
+                height: '40px',
+                borderRadius: '10px',
+                background: coords ? (isWithin ? '#ECFDF5' : '#FFFBEB') : '#F1F5F9',
+                color: coords ? (isWithin ? '#047857' : '#B45309') : '#475569',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                flexShrink: 0,
+              }}
+              aria-hidden="true"
+            >
+              {coords && isWithin ? (
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                  <polyline points="20 6 9 17 4 12" />
+                </svg>
+              ) : (
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z" />
+                  <circle cx="12" cy="10" r="3" />
+                </svg>
+              )}
+            </div>
+
+            <div style={{ minWidth: 0, flex: 1 }}>
+              <div
+                style={{
+                  fontSize: '15px',
+                  fontWeight: 700,
+                  color: coords ? (isWithin ? '#047857' : '#B45309') : '#0F172A',
+                  lineHeight: 1.3,
+                }}
+              >
+                {locating
+                  ? 'Mengunci sinyal GPS...'
+                  : coords
+                    ? (isWithin ? 'Berada di Dalam Area Sekolah' : 'Di Luar Area Sekolah')
+                    : 'Lokasi Belum Terdeteksi'}
+              </div>
+              <p style={{ fontSize: '12.5px', color: '#64748B', margin: '3px 0 0', lineHeight: 1.45, fontVariantNumeric: 'tabular-nums' }}>
+                {coords
+                  ? `Jarak ${distance} m dari titik sekolah · Akurasi ±${coords.accuracy} m`
+                  : 'Ketuk tombol Deteksi Lokasi untuk memverifikasi posisi Anda.'}
+              </p>
+              {coords && (
+                <p
+                  style={{
+                    fontFamily: 'var(--font-mono)',
+                    fontSize: '11.5px',
+                    color: '#64748B',
+                    margin: '4px 0 0',
+                    fontVariantNumeric: 'tabular-nums',
+                  }}
+                >
+                  {coords.latitude.toFixed(6)}, {coords.longitude.toFixed(6)}
+                </p>
+              )}
+            </div>
+          </div>
+
+          {message && (
+            <div
+              role="status"
+              style={{
+                padding: '11px 14px',
+                borderRadius: '10px',
+                marginBottom: '14px',
+                background:
+                  message.type === 'success'
+                    ? '#ECFDF5'
+                    : message.type === 'info'
+                      ? '#EFF6FF'
+                      : '#FEF2F2',
+                border: `1px solid ${
+                  message.type === 'success'
+                    ? '#A7F3D0'
+                    : message.type === 'info'
+                      ? '#BFDBFE'
+                      : '#FECACA'
+                }`,
+                fontSize: '13px',
+                color:
+                  message.type === 'success'
+                    ? '#065F46'
+                    : message.type === 'info'
+                      ? '#1E40AF'
+                      : '#991B1B',
+                lineHeight: 1.5,
+              }}
+            >
+              {message.text}
+            </div>
+          )}
+
+          {/* Location Trigger */}
+          <button
+            type="button"
+            onClick={getLocation}
+            disabled={locating}
+            style={{
+              width: '100%',
+              minHeight: '48px',
+              padding: '0 16px',
+              borderRadius: '10px',
+              marginBottom: '10px',
+              background: '#FFFFFF',
+              border: '1px solid #CBD5E1',
+              color: locating ? '#64748B' : '#0F172A',
+              fontSize: '14px',
+              fontWeight: 600,
+              cursor: locating ? 'wait' : 'pointer',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              gap: '8px',
+              transition: 'border-color 150ms ease, background-color 150ms ease',
+            }}
+          >
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <circle cx="12" cy="12" r="3" />
+              <path d="M12 2v3M12 19v3M2 12h3M19 12h3" />
+            </svg>
+            <span>{locating ? 'Mendeteksi Lokasi...' : coords ? 'Perbarui Lokasi GPS' : 'Deteksi Lokasi'}</span>
+          </button>
+
+          {/* Primary Check-In & Check-Out Actions */}
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
+            <button
+              type="button"
+              onClick={() => handleAbsen('in')}
+              disabled={!canCheckIn}
+              style={{
+                minHeight: '48px',
+                padding: '0 14px',
+                borderRadius: '10px',
+                border: 'none',
+                background: canCheckIn ? '#1D4ED8' : '#E2E8F0',
+                color: canCheckIn ? '#FFFFFF' : '#64748B',
+                fontSize: '14px',
+                fontWeight: 600,
+                cursor: canCheckIn ? 'pointer' : 'not-allowed',
+                whiteSpace: 'nowrap',
+                fontVariantNumeric: 'tabular-nums',
+                transition: 'opacity 150ms ease',
+              }}
+            >
+              {todayRecord?.timeIn
+                ? `Masuk ${todayRecord.timeIn}`
+                : submitting
+                  ? 'Menyimpan...'
+                  : 'Absen Masuk'}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => handleAbsen('out')}
+              disabled={!canCheckOut}
+              style={{
+                minHeight: '48px',
+                padding: '0 14px',
+                borderRadius: '10px',
+                border: canCheckOut ? 'none' : '1px solid #E2E8F0',
+                background: canCheckOut ? '#0F172A' : '#F8FAFC',
+                color: canCheckOut ? '#FFFFFF' : '#64748B',
+                fontSize: '14px',
+                fontWeight: 600,
+                cursor: canCheckOut ? 'pointer' : 'not-allowed',
+                whiteSpace: 'nowrap',
+                fontVariantNumeric: 'tabular-nums',
+                transition: 'opacity 150ms ease',
+              }}
+            >
+              {todayRecord?.timeOut
+                ? `Pulang ${todayRecord.timeOut}`
+                : submitting && todayRecord?.timeIn
+                  ? 'Menyimpan...'
+                  : 'Absen Pulang'}
+            </button>
+          </div>
+        </section>
+
+        {/* Right/Bottom: Today's Attendance Record */}
+        <section className="sia-client-surface" style={{ padding: '20px' }}>
+          <div style={{ fontSize: '13px', fontWeight: 600, color: '#334155', marginBottom: '14px' }}>
+            Ringkasan Presensi Hari Ini
+          </div>
+
+          <div
+            style={{
+              display: 'flex',
+              justifyContent: 'space-between',
+              alignItems: 'center',
+              paddingBottom: '12px',
+              marginBottom: '12px',
+              borderBottom: '1px solid #EEF1F5',
+            }}
+          >
+            <span style={{ fontSize: '13px', color: '#64748B' }}>Status</span>
+            <span style={{ fontSize: '14px', fontWeight: 700, color: statusDisplay.color }}>
+              {statusDisplay.label}
             </span>
           </div>
-        </div>
 
-        {/* Pemisah Vertikal Halus */}
-        <div style={{ width: '1px', height: '34px', background: 'rgba(0, 0, 0, 0.06)' }} />
-
-        {/* Kanan: Jam Masuk & Jam Pulang Berdampingan */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: '14px' }}>
-          {/* Jam Masuk */}
-          <div style={{ textAlign: 'center', minWidth: '52px' }}>
-            <span style={{ fontSize: '10px', color: '#64748B', display: 'block', marginBottom: '1px' }}>
-              Masuk
-            </span>
-            <span style={{
-              fontSize: '13px',
-              fontWeight: 700,
-              color: todayRecord?.timeIn ? '#059669' : '#94A3B8',
+          <div
+            style={{
+              display: 'flex',
+              justifyContent: 'space-between',
+              alignItems: 'center',
+              paddingBottom: '12px',
+              marginBottom: '12px',
+              borderBottom: '1px solid #EEF1F5',
               fontVariantNumeric: 'tabular-nums',
-            }}>
-              {todayRecord?.timeIn || '--:--'}
+            }}
+          >
+            <span style={{ fontSize: '13px', color: '#64748B' }}>Jam Masuk</span>
+            <span
+              style={{
+                fontFamily: 'var(--font-mono)',
+                fontSize: '14px',
+                fontWeight: 600,
+                color: todayRecord?.timeIn ? '#0F172A' : '#94A3B8',
+              }}
+            >
+              {todayRecord?.timeIn ? `${todayRecord.timeIn} WIB` : '--:--'}
             </span>
           </div>
 
-          {/* Jam Pulang */}
-          <div style={{ textAlign: 'center', minWidth: '52px' }}>
-            <span style={{ fontSize: '10px', color: '#64748B', display: 'block', marginBottom: '1px' }}>
-              Pulang
-            </span>
-            <span style={{
-              fontSize: '13px',
-              fontWeight: 700,
-              color: todayRecord?.timeOut ? '#D97706' : '#94A3B8',
+          <div
+            style={{
+              display: 'flex',
+              justifyContent: 'space-between',
+              alignItems: 'center',
               fontVariantNumeric: 'tabular-nums',
-            }}>
-              {todayRecord?.timeOut || '--:--'}
+            }}
+          >
+            <span style={{ fontSize: '13px', color: '#64748B' }}>Jam Pulang</span>
+            <span
+              style={{
+                fontFamily: 'var(--font-mono)',
+                fontSize: '14px',
+                fontWeight: 600,
+                color: todayRecord?.timeOut ? '#0F172A' : '#94A3B8',
+              }}
+            >
+              {todayRecord?.timeOut ? `${todayRecord.timeOut} WIB` : '--:--'}
             </span>
           </div>
-        </div>
+        </section>
       </div>
-
-      {/* Lokasi Card (Compact & Rapi) */}
-      <div style={{
-        padding: '16px', borderRadius: '16px', marginBottom: '12px',
-        background: 'rgba(255, 255, 255, 0.85)', border: '1px solid rgba(0,0,0,0.06)',
-        boxShadow: '0 4px 16px rgba(0,0,0,0.02)',
-        textAlign: 'center',
-      }}>
-        <div style={{ fontSize: '36px', marginBottom: '6px' }}>
-          {coords ? (isWithin ? '✅' : '⚠️') : '📍'}
-        </div>
-
-        {coords ? (
-          <>
-            <p style={{ fontSize: '14px', fontWeight: 600, color: isWithin ? '#059669' : '#D97706', margin: '0 0 2px' }}>
-              {isWithin ? 'Dalam Area Sekolah' : 'Di Luar Area Sekolah'}
-            </p>
-            <p style={{ fontSize: '12px', color: '#64748B', margin: '0 0 4px' }}>
-              Jarak: <strong>{distance} m</strong> dari sekolah (radius {schoolGeofence.radiusMeters} m)
-            </p>
-            <p style={{ fontSize: '11px', color: '#94A3B8', margin: 0 }}>
-              Koordinat: {coords.latitude.toFixed(6)}, {coords.longitude.toFixed(6)}
-            </p>
-          </>
-        ) : (
-          <p style={{ fontSize: '13px', color: '#64748B', margin: 0 }}>
-            Tekan tombol di bawah untuk mendeteksi lokasi Anda
-          </p>
-        )}
-      </div>
-
-      {/* Message */}
-      {message && (
-        <div style={{
-          padding: '12px 16px', borderRadius: '12px', marginBottom: '16px',
-          background: message.type === 'success' ? 'rgba(5, 150, 105, 0.1)' : 'rgba(239, 68, 68, 0.1)',
-          border: `1px solid ${message.type === 'success' ? 'rgba(5, 150, 105, 0.2)' : 'rgba(239, 68, 68, 0.2)'}`,
-          fontSize: '13px',
-          color: message.type === 'success' ? '#059669' : '#DC2626',
-          lineHeight: '1.5',
-        }}>
-          {message.text}
-        </div>
-      )}
-
-      {/* Buttons */}
-      <button onClick={getLocation} disabled={locating} style={{
-        width: '100%', padding: '16px', borderRadius: '14px', marginBottom: '10px',
-        background: locating ? 'rgba(0,0,0,0.05)' : 'white',
-        border: '1px solid rgba(0,0,0,0.1)',
-        color: locating ? '#94A3B8' : '#0F172A', fontSize: '15px', fontWeight: 600,
-        boxShadow: locating ? 'none' : '0 2px 8px rgba(0,0,0,0.04)',
-        cursor: locating ? 'not-allowed' : 'pointer',
-        display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px',
-        transition: 'all 0.2s ease',
-      }}>
-        📍 {locating ? 'Mendeteksi Lokasi...' : 'Deteksi Lokasi'}
-      </button>
-
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
-        <button onClick={() => handleAbsen('in')} disabled={!coords || submitting || todayRecord?.timeIn || !isWithin} style={{
-          padding: '16px 12px', borderRadius: '14px',
-          background: coords && !todayRecord?.timeIn && isWithin ? '#059669' : 'rgba(0,0,0,0.05)',
-          border: '1px solid rgba(5,150,105,0.1)',
-          color: coords && !todayRecord?.timeIn && isWithin ? 'white' : '#94A3B8',
-          fontSize: '14px', fontWeight: 600, cursor: coords && !todayRecord?.timeIn && isWithin ? 'pointer' : 'not-allowed',
-          transition: 'all 0.2s ease',
-        }}>
-          {todayRecord?.timeIn ? `🟢 Masuk (${todayRecord.timeIn})` : (submitting ? '⏳ Menyimpan...' : '🟢 Absen Masuk')}
-        </button>
-        <button onClick={() => handleAbsen('out')} disabled={!coords || submitting || !todayRecord?.timeIn || todayRecord?.timeOut || !isWithin} style={{
-          padding: '16px 12px', borderRadius: '14px',
-          background: coords && todayRecord?.timeIn && !todayRecord?.timeOut && isWithin ? '#D97706' : 'rgba(0,0,0,0.05)',
-          border: '1px solid rgba(217,119,6,0.1)',
-          color: coords && todayRecord?.timeIn && !todayRecord?.timeOut && isWithin ? 'white' : '#94A3B8',
-          fontSize: '14px', fontWeight: 600, cursor: coords && todayRecord?.timeIn && !todayRecord?.timeOut && isWithin ? 'pointer' : 'not-allowed',
-          transition: 'all 0.2s ease',
-        }}>
-          {todayRecord?.timeOut ? `🟠 Pulang (${todayRecord.timeOut})` : (submitting && todayRecord?.timeIn ? '⏳ Menyimpan...' : '🟠 Absen Pulang')}
-        </button>
-      </div>
-
-      <style>{`
-        @keyframes fadeInUp {
-          from { opacity: 0; transform: translateY(16px); }
-          to   { opacity: 1; transform: translateY(0); }
-        }
-      `}</style>
     </div>
   );
 }
-

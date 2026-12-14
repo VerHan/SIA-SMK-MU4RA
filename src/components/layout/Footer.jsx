@@ -2,14 +2,15 @@
 
 import { Link } from 'react-router-dom';
 import { SCHOOL_INFO } from '../../config/constants';
+import SmkLogoEmblem from '../shared/SmkLogoEmblem';
 
 export default function Footer() {
   const currentYear = new Date().getFullYear();
 
   return (
     <footer style={{
-      background: 'var(--color-primary-darker)',
-      color: 'rgba(255, 255, 255, 0.8)',
+      background: '#0F254A',
+      color: 'rgba(255, 255, 255, 0.82)',
       padding: 'var(--space-12) var(--space-6) var(--space-6)',
     }}>
       <div style={{
@@ -27,33 +28,20 @@ export default function Footer() {
             gap: 'var(--space-3)',
             marginBottom: 'var(--space-4)',
           }}>
-            <div style={{
-              width: '36px',
-              height: '36px',
-              borderRadius: 'var(--radius-lg)',
-              background: 'linear-gradient(135deg, var(--color-primary-light), #60A5FA)',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              fontWeight: 'var(--font-weight-extrabold)',
-              fontSize: 'var(--font-size-sm)',
-              color: 'white',
-            }}>
-              SIA
-            </div>
+            <SmkLogoEmblem size={42} surface="dark" />
             <span style={{
               fontWeight: 'var(--font-weight-bold)',
               fontSize: 'var(--font-size-base)',
               color: 'white',
             }}>
-              {SCHOOL_INFO.shortName}
+              {SCHOOL_INFO.name}
             </span>
           </div>
-          <p style={{ fontSize: 'var(--font-size-sm)', lineHeight: 1.7 }}>
+          <p style={{ fontSize: 'var(--font-size-sm)', lineHeight: 1.7, color: '#CBD5E1' }}>
             {SCHOOL_INFO.description}
           </p>
-          <p style={{ fontSize: 'var(--font-size-sm)', marginTop: 'var(--space-2)' }}>
-            📍 {SCHOOL_INFO.address}
+          <p style={{ fontSize: 'var(--font-size-sm)', marginTop: 'var(--space-2)', color: '#94A3B8' }}>
+            {SCHOOL_INFO.address}
           </p>
         </div>
 
@@ -64,28 +52,27 @@ export default function Footer() {
             fontWeight: 'var(--font-weight-semibold)',
             fontSize: 'var(--font-size-sm)',
             marginBottom: 'var(--space-4)',
-            textTransform: 'uppercase',
-            letterSpacing: '0.05em',
           }}>
-            Link Cepat
+            Navigasi
           </h4>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-2)' }}>
             {[
               { label: 'Beranda', path: '/' },
               { label: 'Profil Sekolah', path: '/profil' },
-              { label: 'Berita', path: '/berita' },
               { label: 'Kejuruan', path: '/kejuruan' },
+              { label: 'Berita', path: '/berita' },
+              { label: 'Pendaftaran PPDB', path: '/ppdb' },
             ].map(link => (
               <Link
                 key={link.path}
                 to={link.path}
                 style={{
-                  color: 'rgba(255,255,255,0.7)',
+                  color: 'rgba(255,255,255,0.72)',
                   fontSize: 'var(--font-size-sm)',
                   transition: 'color var(--transition-fast)',
                 }}
                 onMouseEnter={(e) => { e.currentTarget.style.color = 'white'; }}
-                onMouseLeave={(e) => { e.currentTarget.style.color = 'rgba(255,255,255,0.7)'; }}
+                onMouseLeave={(e) => { e.currentTarget.style.color = 'rgba(255,255,255,0.72)'; }}
               >
                 {link.label}
               </Link>
@@ -100,15 +87,13 @@ export default function Footer() {
             fontWeight: 'var(--font-weight-semibold)',
             fontSize: 'var(--font-size-sm)',
             marginBottom: 'var(--space-4)',
-            textTransform: 'uppercase',
-            letterSpacing: '0.05em',
           }}>
-            Kontak
+            Kontak Sekolah
           </h4>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-2)', fontSize: 'var(--font-size-sm)' }}>
-            <p>📞 {SCHOOL_INFO.phone}</p>
-            <p>📧 {SCHOOL_INFO.email}</p>
-            <p>🌐 {SCHOOL_INFO.website}</p>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-2)', fontSize: 'var(--font-size-sm)', color: '#CBD5E1' }}>
+            <p style={{ margin: 0 }}>{SCHOOL_INFO.phone}</p>
+            <p style={{ margin: 0 }}>{SCHOOL_INFO.email}</p>
+            <p style={{ margin: 0 }}>{SCHOOL_INFO.website}</p>
           </div>
         </div>
       </div>

@@ -1,98 +1,141 @@
 /* ============================================================
-   MobileSettingsPage.jsx — Pengaturan Akun Mobile
+   MobileSettingsPage.jsx — Pengaturan Perangkat & Akun
+   Every row is wired to a real action; zero dummy controls.
    ============================================================ */
 
+import { useState } from 'react';
 import { useAuth } from '../../hooks/useAuth';
+import { useSettings } from '../../hooks/useSettings';
 import { useNavigate } from 'react-router-dom';
+import { getGeofenceSettings } from '../../services/api';
 
 export default function MobileSettingsPage() {
   const { user } = useAuth();
+  const { settings, syncGeofenceFromServer } = useSettings();
   const navigate = useNavigate();
+  const [syncing, setSyncing] = useState(false);
+  const [syncFeedback, setSyncFeedback] = useState('');
 
-  const SETTING_SECTIONS = [
+  const handleSyncGeofence = async () => {
+    setSyncing(true);
+    setSyncFeedback('');
+    try {
+      const res = await getGeofenceSettings();
+      if (res?.success && res.data) {
+        syncGeofenceFromServer(res.data);
+        setSyncFeedback(`Area sekolah diperbarui (radius ${res.data.radiusMeters} m).`);
+      } else {
+        setSyncFeedback('Gagal menyinkronkan area sekolah dari server.');
+      }
+    } catch {
+      setSyncFeedback('Gagal terhubung ke server.');
+    } finally {
+      setSyncing(false);
+    }
+  };
+
+  const rows = [
     {
-      title: 'Akun',
-      items: [
-        { icon: '👤', label: 'Edit Profil', sublabel: 'Ubah nama dan foto profil' },
-        { icon: '🔒', label: 'Ganti Password', sublabel: 'Perbarui kata sandi Anda' },
-      ],
+      key: 'password',
+      label: 'Keamanan & Kata Sandi',
+      sublabel: 'Ubah password masuk akun Anda',
+      onClick: () => navigate('/app/profil', { state: { openPasswordModal: true } }),
     },
     {
-      title: 'Aplikasi',
-      items: [
-        { icon: '🔔', label: 'Notifikasi', sublabel: 'Atur preferensi notifikasi' },
-        { icon: '🌙', label: 'Tema', sublabel: 'Dark mode (default)' },
-        { icon: '📱', label: 'Tampilan', sublabel: 'Ukuran teks & aksesibilitas' },
-      ],
+      key: 'notif',
+      label: 'Notifikasi',
+      sublabel: 'Lihat dan kelola pemberitahuan presensi',
+      onClick: () => navigate('/app/notif'),
     },
     {
-      title: 'Informasi',
-      items: [
-        { icon: '📌', label: 'Tentang Aplikasi', sublabel: 'SIA Mu4ra v1.0.0' },
-        { icon: '📞', label: 'Kontak Admin', sublabel: 'Laporkan masalah atau pertanyaan' },
-      ],
+      key: 'geofence',
+      label: syncing ? 'Menyinkronkan Titik Sekolah...' : 'Sinkronkan Area Geofence',
+      sublabel: `Radius aktif saat ini: ${settings?.geofence?.radiusMeters ?? 250} m`,
+      onClick: handleSyncGeofence,
+      disabled: syncing,
     },
   ];
 
   return (
-    <div style={{ padding: '16px 20px', animation: 'fadeInUp 0.4s ease' }}>
-      <h2 style={{ fontSize: '20px', fontWeight: 700, color: '#0F172A', margin: '0 0 20px' }}>Pengaturan</h2>
+    <div style={{ padding: '20px 16px 32px', maxWidth: '640px', margin: '0 auto' }}>
+      <h1 style={{ fontSize: '20px', fontWeight: 700, color: '#0F172A', letterSpacing: '-0.02em', margin: '0 0 16px' }}>
+        Pengaturan
+      </h1>
 
-      {SETTING_SECTIONS.map((section, si) => (
-        <div key={si} style={{ marginBottom: '20px' }}>
-          <p style={{
-            fontSize: '11px', fontWeight: 700, color: '#64748B',
-            textTransform: 'uppercase', letterSpacing: '0.8px', margin: '0 0 8px',
-          }}>
-            {section.title}
-          </p>
-          <div style={{
-            borderRadius: '16px', background: 'rgba(255, 255, 255, 0.8)',
-            border: '1px solid rgba(0,0,0,0.06)', overflow: 'hidden',
-            boxShadow: '0 4px 16px rgba(0,0,0,0.02)',
-          }}>
-            {section.items.map((item, ii) => (
-              <button key={ii} style={{
-                display: 'flex', alignItems: 'center', gap: '14px',
-                width: '100%', padding: '14px 16px',
-                background: 'none', border: 'none',
-                borderBottom: ii < section.items.length - 1 ? '1px solid rgba(0,0,0,0.05)' : 'none',
-                cursor: 'pointer', textAlign: 'left', transition: 'background 0.2s',
-              }}
-                onMouseEnter={e => e.currentTarget.style.background = 'rgba(0,0,0,0.03)'}
-                onMouseLeave={e => e.currentTarget.style.background = 'none'}
-              >
-                <span style={{
-                  width: '36px', height: '36px', borderRadius: '10px',
-                  background: 'rgba(0,0,0,0.04)',
-                  display: 'flex', alignItems: 'center', justifyContent: 'center',
-                  fontSize: '17px', flexShrink: 0,
-                }}>{item.icon}</span>
-                <div style={{ flex: 1 }}>
-                  <div style={{ fontSize: '14px', fontWeight: 600, color: '#0F172A' }}>{item.label}</div>
-                  <div style={{ fontSize: '12px', color: '#64748B' }}>{item.sublabel}</div>
-                </div>
-                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#94A3B8" strokeWidth="2">
-                  <polyline points="9 18 15 12 9 6"/>
-                </svg>
-              </button>
-            ))}
-          </div>
+      {syncFeedback && (
+        <div
+          role="status"
+          style={{
+            padding: '11px 14px',
+            borderRadius: '10px',
+            marginBottom: '14px',
+            background: '#EFF6FF',
+            border: '1px solid #BFDBFE',
+            fontSize: '13px',
+            color: '#1E40AF',
+          }}
+        >
+          {syncFeedback}
         </div>
-      ))}
+      )}
 
-      {/* User info card */}
-      <div style={{
-        padding: '14px 16px', borderRadius: '14px',
-        background: 'rgba(124, 58, 237, 0.05)', border: '1px solid rgba(124, 58, 237, 0.2)',
-        marginBottom: '16px',
-      }}>
-        <p style={{ fontSize: '12px', color: '#64748B', margin: '0 0 2px' }}>Login sebagai</p>
-        <p style={{ fontSize: '14px', fontWeight: 700, color: '#0F172A', margin: 0 }}>{user?.name}</p>
-        <p style={{ fontSize: '12px', color: '#64748B', margin: '2px 0 0' }}>{user?.username}</p>
-      </div>
+      {/* Functional Settings Rows */}
+      <section className="sia-client-surface" style={{ overflow: 'hidden', marginBottom: '20px' }}>
+        {rows.map((item, idx) => (
+          <button
+            key={item.key}
+            type="button"
+            disabled={item.disabled}
+            onClick={item.onClick}
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: '12px',
+              width: '100%',
+              minHeight: '62px',
+              padding: '14px 18px',
+              background: 'transparent',
+              border: 'none',
+              borderBottom: idx < rows.length - 1 ? '1px solid #EEF1F5' : 'none',
+              cursor: item.disabled ? 'wait' : 'pointer',
+              textAlign: 'left',
+              transition: 'background-color 150ms ease',
+            }}
+            onMouseEnter={(e) => { if (!item.disabled) e.currentTarget.style.backgroundColor = '#F8FAFC'; }}
+            onMouseLeave={(e) => { e.currentTarget.style.backgroundColor = 'transparent'; }}
+          >
+            <div style={{ minWidth: 0, flex: 1 }}>
+              <div style={{ fontSize: '14px', fontWeight: 600, color: '#0F172A' }}>{item.label}</div>
+              <div style={{ fontSize: '12.5px', color: '#64748B', marginTop: '2px', fontVariantNumeric: 'tabular-nums' }}>
+                {item.sublabel}
+              </div>
+            </div>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#94A3B8" strokeWidth="2" aria-hidden="true">
+              <polyline points="9 18 15 12 9 6" />
+            </svg>
+          </button>
+        ))}
+      </section>
 
-      <style>{`@keyframes fadeInUp { from { opacity:0; transform:translateY(16px); } to { opacity:1; transform:translateY(0); } }`}</style>
+      {/* Account Session Info (Clean read-only table) */}
+      <h2 style={{ fontSize: '13.5px', fontWeight: 600, color: '#334155', margin: '0 0 10px 2px' }}>
+        Informasi Sesi Aktif
+      </h2>
+      <section className="sia-client-surface" style={{ padding: '4px 18px' }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', padding: '12px 0', borderBottom: '1px solid #EEF1F5', fontSize: '13.5px', gap: '12px' }}>
+          <span style={{ color: '#64748B' }}>Nama</span>
+          <span style={{ color: '#0F172A', fontWeight: 600, textAlign: 'right' }}>{user?.name || '-'}</span>
+        </div>
+        <div style={{ display: 'flex', justifyContent: 'space-between', padding: '12px 0', borderBottom: '1px solid #EEF1F5', fontSize: '13.5px', gap: '12px' }}>
+          <span style={{ color: '#64748B' }}>Username</span>
+          <span style={{ color: '#0F172A', fontFamily: 'var(--font-mono)', fontSize: '13px' }}>{user?.username || '-'}</span>
+        </div>
+        <div style={{ display: 'flex', justifyContent: 'space-between', padding: '12px 0', fontSize: '13.5px', gap: '12px' }}>
+          <span style={{ color: '#64748B' }}>Sekolah</span>
+          <span style={{ color: '#0F172A', textAlign: 'right' }}>SMK Muhammadiyah 04 Bangsri</span>
+        </div>
+      </section>
     </div>
   );
 }

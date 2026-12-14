@@ -9,7 +9,8 @@ import { SCHOOL_INFO, JURUSAN_LIST } from '../../config/constants';
 import Card from '../../components/ui/Card';
 import Button from '../../components/ui/Button';
 import ScrollReveal from '../../components/shared/ScrollReveal';
-import SmkLogoEmblem from '../../components/shared/SmkLogoEmblem';
+import PublicHeroStage from '../../components/public/PublicHeroStage';
+import ProgramKeahlianSection from '../../components/public/ProgramKeahlianSection';
 
 export default function ProfilPage() {
   const navigate = useNavigate();
@@ -20,107 +21,29 @@ export default function ProfilPage() {
   };
 
   return (
-    <div style={{ background: '#0F172A', color: '#F8FAFC', overflowX: 'hidden' }}>
+    <div style={{ background: '#F8FAFC', color: '#0F172A', overflowX: 'hidden' }}>
 
       {/* =======================================================
-          1. INTRO LAYAR PENUH (CINEMATIC / GOOGLE GEMINI VIBE)
+          1. HERO PROFIL — LOGO RESMI SMK DULU, LALU SLOGAN
           ======================================================= */}
-      <section style={{
-        minHeight: '100vh',
-        display: 'flex',
-        flexDirection: 'column',
-        justifyContent: 'center',
-        alignItems: 'center',
-        position: 'relative',
-        padding: 'var(--space-8) var(--space-6)',
-        textAlign: 'center',
-        background: 'radial-gradient(ellipse at 50% 25%, rgba(0, 70, 255, 0.35) 0%, rgba(15, 23, 42, 0.96) 65%, #080D1A 100%)',
-        overflow: 'hidden',
-      }}>
-        {/* Ambient Gemini-style Glow Aura with Electric Blue #0046FF */}
-        <div className="animate-gemini-glow" style={{
-          position: 'absolute',
-          top: '20%',
-          left: '50%',
-          transform: 'translate(-50%, -50%)',
-          width: '560px',
-          height: '560px',
-          borderRadius: '50%',
-          background: 'radial-gradient(circle, rgba(0, 70, 255, 0.32) 0%, rgba(120, 50, 255, 0.15) 45%, transparent 75%)',
-          filter: 'blur(70px)',
-          pointerEvents: 'none',
-        }} />
-
-        {/* Content Box */}
-        <div style={{ maxWidth: '860px', zIndex: 2 }}>
-          {/* TAHAP 1: Logo SMK Muncul Pertama Kali (Paling Awal) */}
-          <div className="intro-logo-anim" style={{ marginBottom: 'var(--space-6)' }}>
-            <SmkLogoEmblem size="intro" withRing={true} />
-          </div>
-
-          {/* TAHAP 2: Heading Ucapan Selamat Datang Muncul */}
-          <div className="intro-title-anim">
-            <h1 style={{
-              fontSize: 'clamp(2.4rem, 6vw, 4.2rem)',
-              fontWeight: '900',
-              lineHeight: 1.15,
-              letterSpacing: '-0.03em',
-              marginBottom: 'var(--space-5)',
-              background: 'linear-gradient(135deg, #FFFFFF 0%, #E0E8FF 35%, #A3BEFF 70%, #0046FF 100%)',
-              WebkitBackgroundClip: 'text',
-              WebkitTextFillColor: 'transparent',
-              textShadow: '0 10px 30px rgba(0, 70, 255, 0.3)',
-            }}>
-              Selamat Datang di {SCHOOL_INFO.name}
-            </h1>
-          </div>
-
-          {/* TAHAP 4: Ucapan Sambutan Hangat Muncul */}
-          <div className="intro-desc-anim">
-            <p style={{
-              fontSize: 'clamp(1.05rem, 2.2vw, 1.25rem)',
-              color: '#CBD5E1',
-              maxWidth: '680px',
-              margin: '0 auto var(--space-8)',
-              lineHeight: 1.7,
-              fontWeight: '400',
-            }}>
-              Membentuk generasi vokasi berakhlak mulia, menguasai keahlian teknologi industri mutakhir, dan siap bersaing di dunia kerja profesional.
-            </p>
-          </div>
-
-          {/* TAHAP 5: Tombol Aksi Muncul */}
-          <div className="intro-actions-anim">
-            <div style={{ display: 'flex', gap: 'var(--space-4)', justifyContent: 'center', flexWrap: 'wrap' }}>
-              <Button
-                size="lg"
-                onClick={scrollToContent}
-                style={{
-                  background: 'linear-gradient(135deg, #0046FF 0%, #0036C8 100%)',
-                  color: 'white',
-                  fontWeight: 'var(--font-weight-bold)',
-                  boxShadow: '0 0 30px rgba(0, 70, 255, 0.6)',
-                  border: '1px solid rgba(255, 255, 255, 0.25)',
-                }}
-              >
-                Mulai Jelajahi Sekolah ↓
-              </Button>
-              <Button
-                size="lg"
-                variant="outline"
-                onClick={() => navigate('/login')}
-                style={{
-                  borderColor: 'rgba(255, 255, 255, 0.3)',
-                  color: '#F8FAFC',
-                  backdropFilter: 'blur(8px)',
-                }}
-              >
-                🔑 Portal Guru & Admin
-              </Button>
-            </div>
-          </div>
-        </div>
-      </section>
+      <PublicHeroStage
+        kicker="Profil Resmi · SMK Muhammadiyah 04 Bangsri"
+        sloganPrefix="Membangun"
+        sloganAccent="Kompetensi Nyata"
+        sloganSuffix="Berlandaskan Nilai Luhur."
+        description="Sekolah menengah kejuruan pusat keunggulan di kawasan utara Jepara yang membentuk lulusan berakhlak mulia, terampil teknologi industri, dan siap berkarya."
+        primaryCtaLabel="Baca Profil Lengkap"
+        onPrimaryCta={scrollToContent}
+        secondaryCtaLabel="Lihat Program Keahlian"
+        onSecondaryCta={() => navigate('/kejuruan')}
+        facts={[
+          'Wedelan, Bangsri, Jepara',
+          'Akreditasi A BAN-SM',
+          '4 Program Keahlian',
+          'Berdiri 1997',
+        ]}
+        onScrollHintClick={scrollToContent}
+      />
 
       {/* Main Content Wrapper (White & Slate Theme for Clarity) */}
       <div ref={contentStartRef} style={{ background: '#F8FAFC', color: '#0F172A', position: 'relative' }}>
@@ -539,232 +462,13 @@ export default function ProfilPage() {
 
 
         {/* =======================================================
-            5. SECTION 4 JURUSAN ZIG-ZAG (FULL SCREEN MOTION SHOWCASE)
-            TKR, TSM, TITL, DKV — Selang-seling Kiri & Kanan!
+            5. SECTION 4 PROGRAM KEAHLIAN — TEMA BIRU TERANG & BERSIH
             ======================================================= */}
-        <section style={{
-          background: '#0B0F19',
-          color: 'white',
-          padding: 'clamp(5rem, 8vw, 8rem) var(--space-6)',
-          borderTop: '1px solid #1E293B',
-        }}>
-          <div style={{ maxWidth: 'var(--max-content-width)', margin: '0 auto' }}>
-            {/* Section Header */}
-            <div style={{ textAlign: 'center', marginBottom: 'clamp(3.5rem, 6vw, 6rem)' }}>
-              <ScrollReveal animation="slide-up">
-                <span style={{
-                  color: '#60A5FA',
-                  fontWeight: '800',
-                  fontSize: 'var(--font-size-xs)',
-                  letterSpacing: '0.15em',
-                  textTransform: 'uppercase',
-                }}>
-                  PROGRAM KEAHLIAN UNGGULAN
-                </span>
-                <h2 style={{
-                  fontSize: 'clamp(2rem, 4.5vw, 3.2rem)',
-                  fontWeight: '900',
-                  margin: 'var(--space-2) 0 var(--space-3)',
-                  letterSpacing: '-0.02em',
-                }}>
-                  4 Pilihan Jurusan Masa Depan
-                </h2>
-                <p style={{ color: '#94A3B8', maxWidth: '620px', margin: '0 auto', fontSize: 'var(--font-size-base)' }}>
-                  Setiap jurusan dilengkapi bengkel praktik modern dengan instruktur berpengalaman, membekali siswa sertifikasi keahlian terstandarisasi.
-                </p>
-              </ScrollReveal>
-            </div>
-
-            {/* List 4 Jurusan Selang-Seling (Zig-Zag) */}
-            <div style={{ display: 'grid', gap: 'clamp(4rem, 8vw, 7rem)' }}>
-              {JURUSAN_LIST.map((jurusan, index) => {
-                // Selang-seling: index genap (0, 2) = Teks KIRI, Gambar KANAN
-                // index ganjil (1, 3) = Gambar KIRI, Teks KANAN
-                const isImageLeft = index % 2 === 1;
-
-                return (
-                  <div
-                    key={jurusan.id}
-                    style={{
-                      display: 'grid',
-                      gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))',
-                      gap: 'clamp(2.5rem, 5vw, 4.5rem)',
-                      alignItems: 'center',
-                    }}
-                  >
-                    {/* BAGIAN TEKS PENJELASAN */}
-                    <div style={{ order: isImageLeft ? 2 : 1 }}>
-                      <ScrollReveal animation={isImageLeft ? 'slide-right' : 'slide-left'} duration={800}>
-                        <div>
-                          {/* Badge Jurusan */}
-                          <div style={{
-                            display: 'inline-flex',
-                            alignItems: 'center',
-                            gap: 'var(--space-2)',
-                            padding: 'var(--space-1) var(--space-3)',
-                            background: `${jurusan.color}25`,
-                            color: jurusan.color,
-                            borderRadius: 'var(--radius-full)',
-                            fontSize: 'var(--font-size-xs)',
-                            fontWeight: 'bold',
-                            border: `1px solid ${jurusan.color}50`,
-                            marginBottom: 'var(--space-3)',
-                          }}>
-                            <span>JURUSAN 0{index + 1}</span>
-                            <span>•</span>
-                            <span>{jurusan.badge}</span>
-                          </div>
-
-                          {/* Judul Jurusan */}
-                          <h3 style={{
-                            fontSize: 'clamp(1.75rem, 3.5vw, 2.5rem)',
-                            fontWeight: '900',
-                            color: 'white',
-                            lineHeight: 1.2,
-                            marginBottom: 'var(--space-4)',
-                          }}>
-                            {jurusan.shortName} — {jurusan.name}
-                          </h3>
-
-                          {/* Deskripsi Apa Saja yang Dipelajari */}
-                          <p style={{
-                            fontSize: 'var(--font-size-base)',
-                            lineHeight: 1.75,
-                            color: '#94A3B8',
-                            marginBottom: 'var(--space-6)',
-                          }}>
-                            {jurusan.description}
-                          </p>
-
-                          {/* Highlight Keahlian / Kompetensi */}
-                          <div style={{ marginBottom: 'var(--space-6)' }}>
-                            <div style={{ fontSize: 'var(--font-size-xs)', color: '#CBD5E1', fontWeight: 'bold', textTransform: 'uppercase', letterSpacing: '0.08em', marginBottom: 'var(--space-3)' }}>
-                              Kompetensi Utama yang Dipelajari:
-                            </div>
-                            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 'var(--space-2)' }}>
-                              {jurusan.highlights.map((h, hIdx) => (
-                                <div key={hIdx} style={{
-                                  display: 'flex',
-                                  alignItems: 'center',
-                                  gap: '8px',
-                                  fontSize: 'var(--font-size-xs)',
-                                  color: '#E2E8F0',
-                                  background: 'rgba(255, 255, 255, 0.05)',
-                                  padding: '8px 12px',
-                                  borderRadius: '8px',
-                                  border: '1px solid rgba(255, 255, 255, 0.08)',
-                                }}>
-                                  <span style={{ color: jurusan.color }}>⚡</span>
-                                  <span>{h}</span>
-                                </div>
-                              ))}
-                            </div>
-                          </div>
-
-                          {/* CTA Tombol Daftar Jurusan Ini */}
-                          <Button
-                            onClick={() => navigate('/ppdb')}
-                            style={{
-                              background: jurusan.color,
-                              color: 'white',
-                              fontWeight: 'bold',
-                              boxShadow: `0 8px 25px ${jurusan.color}40`,
-                            }}
-                          >
-                            Pilih Jurusan {jurusan.shortName} di PPDB →
-                          </Button>
-                        </div>
-                      </ScrollReveal>
-                    </div>
-
-                    {/* BAGIAN GAMBAR KEGIATAN PRAKTIK */}
-                    <div style={{ order: isImageLeft ? 1 : 2 }}>
-                      <ScrollReveal animation={isImageLeft ? 'slide-left' : 'slide-right'} duration={800}>
-                        <div
-                          className="card-interactive"
-                          style={{
-                            position: 'relative',
-                            borderRadius: 'var(--radius-2xl)',
-                            overflow: 'hidden',
-                            boxShadow: `0 25px 50px -10px ${jurusan.color}25, 0 0 0 1px rgba(255, 255, 255, 0.12)`,
-                            background: '#1E293B',
-                          }}
-                        >
-                          {/* Floating Trust Badge: Sertifikasi Keahlian (Top-Left) */}
-                          <div className="floating-pill" style={{
-                            position: 'absolute',
-                            top: '1rem',
-                            left: '1rem',
-                            zIndex: 3,
-                          }}>
-                            <div className="floating-sales-badge" style={{ borderLeft: `3px solid ${jurusan.color}` }}>
-                              <span>{jurusan.certBadge || '✨ Standar BNSP'}</span>
-                            </div>
-                          </div>
-
-                          {/* Floating Trust Badge: Siap Kerja / Kemitraan (Top-Right) */}
-                          <div className="floating-pill-reverse" style={{
-                            position: 'absolute',
-                            top: '1rem',
-                            right: '1rem',
-                            zIndex: 3,
-                          }}>
-                            <div className="floating-sales-badge" style={{ background: 'rgba(0, 70, 255, 0.9)' }}>
-                              <span style={{ color: '#FCD34D' }}>★</span>
-                              <span>{jurusan.employmentRate || '94% Siap Kerja'}</span>
-                            </div>
-                          </div>
-
-                          <img
-                            src={jurusan.image}
-                            alt={`Kegiatan Praktik Siswa ${jurusan.name}`}
-                            style={{
-                              width: '100%',
-                              height: 'auto',
-                              minHeight: '330px',
-                              maxHeight: '440px',
-                              objectFit: 'cover',
-                              display: 'block',
-                              transition: 'transform 0.6s cubic-bezier(0.16, 1, 0.3, 1)',
-                            }}
-                            onMouseEnter={(e) => e.currentTarget.style.transform = 'scale(1.04)'}
-                            onMouseLeave={(e) => e.currentTarget.style.transform = 'scale(1)'}
-                          />
-
-                          {/* Tag Overlay Keterangan Kegiatan */}
-                          <div style={{
-                            position: 'absolute',
-                            bottom: 0,
-                            left: 0,
-                            right: 0,
-                            padding: 'var(--space-4) var(--space-5)',
-                            background: 'linear-gradient(180deg, transparent 0%, rgba(15, 23, 42, 0.95) 100%)',
-                            color: 'white',
-                          }}>
-                            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', marginBottom: '2px' }}>
-                              <div style={{ fontSize: '11px', color: jurusan.color, fontWeight: 'bold', textTransform: 'uppercase', letterSpacing: '0.08em' }}>
-                                DOKUMENTASI PRAKTIK SISWA
-                              </div>
-                              <div style={{ fontSize: '10px', color: '#CBD5E1', background: 'rgba(255, 255, 255, 0.1)', padding: '2px 8px', borderRadius: '4px' }}>
-                                {jurusan.partnerBadge || 'Mitra DUDI'}
-                              </div>
-                            </div>
-                            <div style={{ fontSize: 'var(--font-size-sm)', fontWeight: 'bold' }}>
-                              Kegiatan Pembelajaran & Praktik Bengkel {jurusan.shortName}
-                            </div>
-                            <div style={{ fontSize: '10px', color: '#94A3B8', marginTop: '2px' }}>
-                              * Fasilitas peralatan uji & instruktur berlisensi industri
-                            </div>
-                          </div>
-                        </div>
-                      </ScrollReveal>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-        </section>
+        <ProgramKeahlianSection
+          titlePrefix="4 Pilihan Jurusan"
+          titleAccent="Masa Depan Industri"
+          subtitle="Setiap jurusan dilengkapi bengkel praktik modern dengan instruktur berpengalaman dan sertifikasi kompetensi terstandarisasi."
+        />
 
 
         {/* =======================================================
@@ -1196,21 +900,6 @@ export default function ProfilPage() {
                     }}
                   >
                     📝 Isi Formulir PPDB Online Sekarang →
-                  </Button>
-                  <Button
-                    size="lg"
-                    variant="outline"
-                    onClick={() => navigate('/login')}
-                    className="btn-electric-outline"
-                    style={{
-                      borderColor: 'rgba(255, 255, 255, 0.4)',
-                      color: '#FFFFFF',
-                      background: 'rgba(255, 255, 255, 0.08)',
-                      backdropFilter: 'blur(8px)',
-                      padding: '14px 28px',
-                    }}
-                  >
-                    🔑 Masuk Portal SIA Guru / Admin
                   </Button>
                 </div>
 

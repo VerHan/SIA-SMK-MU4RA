@@ -17,7 +17,8 @@ import { formatDate } from '../../utils/helpers';
 import Card from '../../components/ui/Card';
 import Button from '../../components/ui/Button';
 import ScrollReveal from '../../components/shared/ScrollReveal';
-import SmkLogoEmblem from '../../components/shared/SmkLogoEmblem';
+import PublicHeroStage from '../../components/public/PublicHeroStage';
+import ProgramKeahlianSection from '../../components/public/ProgramKeahlianSection';
 
 export default function HomePage() {
   const [news, setNews] = useState([]);
@@ -33,224 +34,29 @@ export default function HomePage() {
   };
 
   return (
-    <div style={{ overflowX: 'hidden', background: '#0F172A', color: '#F8FAFC' }}>
+    <div style={{ overflowX: 'hidden', background: '#F8FAFC', color: '#0F172A' }}>
 
       {/* =======================================================
-          1. HERO SECTION — CLEAN & POWERFUL COPYWRITING
+          1. HERO SECTION — LOGO RESMI SMK DULU, LALU SLOGAN
           ======================================================= */}
-      <section style={{
-        minHeight: 'calc(100vh - var(--navbar-height))',
-        display: 'flex',
-        flexDirection: 'column',
-        justifyContent: 'center',
-        alignItems: 'center',
-        position: 'relative',
-        padding: 'var(--space-12) var(--space-6) var(--space-16)',
-        textAlign: 'center',
-        background: 'radial-gradient(ellipse at 50% 20%, rgba(0, 70, 255, 0.22) 0%, rgba(15, 23, 42, 0.98) 60%, #080D1A 100%)',
-        overflow: 'hidden',
-      }}>
-        {/* Subtle ambient glow — cleaner, less aggressive */}
-        <div className="animate-gemini-glow" style={{
-          position: 'absolute',
-          top: '18%',
-          left: '50%',
-          transform: 'translate(-50%, -50%)',
-          width: '480px',
-          height: '480px',
-          borderRadius: '50%',
-          background: 'radial-gradient(circle, rgba(0, 70, 255, 0.2) 0%, rgba(100, 50, 255, 0.08) 50%, transparent 75%)',
-          filter: 'blur(80px)',
-          pointerEvents: 'none',
-        }} />
-
-        {/* Secondary soft glow accent */}
-        <div style={{
-          position: 'absolute',
-          bottom: '10%',
-          right: '15%',
-          width: '300px',
-          height: '300px',
-          borderRadius: '50%',
-          background: 'radial-gradient(circle, rgba(0, 70, 255, 0.1) 0%, transparent 70%)',
-          filter: 'blur(60px)',
-          pointerEvents: 'none',
-        }} />
-
-        <div style={{ maxWidth: '920px', zIndex: 2 }}>
-          {/* Logo — smaller and cleaner */}
-          <div className="intro-logo-anim" style={{ marginBottom: 'var(--space-8)' }}>
-            <SmkLogoEmblem size="lg" withRing={false} />
-          </div>
-
-          {/* Overline — simple, clean label */}
-          <div className="intro-title-anim">
-            <span style={{
-              display: 'inline-block',
-              fontSize: '0.8rem',
-              fontWeight: '600',
-              color: '#64748B',
-              letterSpacing: '0.2em',
-              textTransform: 'uppercase',
-              marginBottom: 'var(--space-4)',
-            }}>
-              SMK Muhammadiyah 04 Bangsri — Jepara
-            </span>
-          </div>
-
-          {/* HEADLINE — Powerful copywriting with SVG highlight */}
-          <div className="intro-title-anim">
-            <h1 style={{
-              fontSize: 'clamp(2.6rem, 6.5vw, 4.8rem)',
-              fontWeight: '900',
-              lineHeight: 1.08,
-              letterSpacing: '-0.04em',
-              marginBottom: 'var(--space-6)',
-              color: '#FFFFFF',
-            }}>
-              Cetak{' '}
-              <span style={{ position: 'relative', display: 'inline-block' }}>
-                <span style={{
-                  background: 'linear-gradient(135deg, #60A5FA 0%, #0046FF 100%)',
-                  WebkitBackgroundClip: 'text',
-                  WebkitTextFillColor: 'transparent',
-                }}>
-                  Masa Depan
-                </span>
-                {/* SVG Hand-drawn underline accent */}
-                <svg
-                  viewBox="0 0 200 12"
-                  fill="none"
-                  style={{
-                    position: 'absolute',
-                    bottom: '-6px',
-                    left: '-4%',
-                    width: '108%',
-                    height: '12px',
-                    pointerEvents: 'none',
-                  }}
-                >
-                  <path
-                    d="M3 8C30 3 70 2 100 5C130 8 165 4 197 6"
-                    stroke="#0046FF"
-                    strokeWidth="3"
-                    strokeLinecap="round"
-                    fill="none"
-                    opacity="0.7"
-                    className="hero-underline-draw"
-                  />
-                </svg>
-              </span>
-              .<br />
-              Mulai Dari Sini.
-            </h1>
-          </div>
-
-          {/* Subheadline — clear value proposition */}
-          <div className="intro-desc-anim">
-            <p style={{
-              fontSize: 'clamp(1.05rem, 2.2vw, 1.3rem)',
-              color: '#94A3B8',
-              maxWidth: '640px',
-              margin: '0 auto var(--space-8)',
-              lineHeight: 1.75,
-              fontWeight: '400',
-            }}>
-              Pendidikan vokasi terakreditasi <strong style={{ color: '#CBD5E1', fontWeight: '600' }}>A</strong> yang memadukan
-              karakter Islami, disiplin industri, dan penguasaan teknologi —
-              mencetak <strong style={{ color: '#CBD5E1', fontWeight: '600' }}>94% lulusan siap kerja</strong>.
-            </p>
-          </div>
-
-          {/* CTA Buttons — clean, no emoji */}
-          <div className="intro-actions-anim">
-            <div style={{ display: 'flex', gap: 'var(--space-4)', justifyContent: 'center', flexWrap: 'wrap', marginBottom: 'var(--space-10)' }}>
-              <Button
-                size="lg"
-                onClick={scrollToProfile}
-                style={{
-                  background: '#0046FF',
-                  color: 'white',
-                  fontWeight: '700',
-                  padding: '14px 32px',
-                  borderRadius: '12px',
-                  boxShadow: '0 4px 24px rgba(0, 70, 255, 0.5)',
-                  border: '1px solid rgba(255, 255, 255, 0.15)',
-                  fontSize: '0.95rem',
-                }}
-              >
-                Jelajahi Sekolah
-              </Button>
-              <Button
-                size="lg"
-                variant="outline"
-                onClick={() => navigate('/ppdb')}
-                style={{
-                  borderColor: 'rgba(255, 255, 255, 0.2)',
-                  color: '#E2E8F0',
-                  padding: '14px 32px',
-                  borderRadius: '12px',
-                  fontSize: '0.95rem',
-                  fontWeight: '500',
-                  background: 'rgba(255, 255, 255, 0.04)',
-                }}
-              >
-                Daftar PPDB Online →
-              </Button>
-            </div>
-
-            {/* Trust indicators — clean text badges, no floating emojis */}
-            <div style={{
-              display: 'flex',
-              justifyContent: 'center',
-              gap: 'var(--space-8)',
-              flexWrap: 'wrap',
-              fontSize: '0.8rem',
-              color: '#64748B',
-              fontWeight: '500',
-            }}>
-              <span style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                <span style={{ width: '6px', height: '6px', borderRadius: '50%', background: '#10B981', display: 'inline-block' }} />
-                Akreditasi A
-              </span>
-              <span style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                <span style={{ width: '6px', height: '6px', borderRadius: '50%', background: '#0046FF', display: 'inline-block' }} />
-                4 Program Keahlian
-              </span>
-              <span style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                <span style={{ width: '6px', height: '6px', borderRadius: '50%', background: '#F59E0B', display: 'inline-block' }} />
-                35+ Mitra Industri
-              </span>
-            </div>
-          </div>
-        </div>
-
-        {/* Scroll indicator — subtle */}
-        <div className="intro-scroll-anim" style={{
-          position: 'absolute',
-          bottom: '2rem',
-          left: '50%',
-          transform: 'translateX(-50%)',
-        }}>
-          <div style={{
-            width: '24px',
-            height: '40px',
-            borderRadius: '12px',
-            border: '2px solid rgba(255, 255, 255, 0.15)',
-            display: 'flex',
-            justifyContent: 'center',
-            paddingTop: '8px',
-          }}>
-            <div style={{
-              width: '3px',
-              height: '8px',
-              borderRadius: '2px',
-              background: 'rgba(255, 255, 255, 0.3)',
-              animation: 'bounceSlow 2s ease-in-out infinite',
-            }} />
-          </div>
-        </div>
-      </section>
+      <PublicHeroStage
+        kicker="SMK Muhammadiyah 04 Bangsri · Jepara"
+        sloganPrefix="Berakhlak Mulia,"
+        sloganAccent="Unggul Vokasi,"
+        sloganSuffix="Siap Masa Depan."
+        description="Pendidikan kejuruan terakreditasi A yang memadukan karakter Islami, praktik standar industri, dan kemitraan 35+ perusahaan nasional."
+        primaryCtaLabel="Jelajahi Sekolah"
+        onPrimaryCta={scrollToProfile}
+        secondaryCtaLabel="Daftar PPDB Online"
+        onSecondaryCta={() => navigate('/ppdb')}
+        facts={[
+          'Akreditasi A BAN-SM',
+          '4 Program Keahlian',
+          '35+ Mitra Industri',
+          '94% Lulusan Siap Kerja',
+        ]}
+        onScrollHintClick={scrollToProfile}
+      />
 
 
       {/* =======================================================
@@ -845,276 +651,9 @@ export default function HomePage() {
 
 
         {/* =======================================================
-            5. SECTION 4 JURUSAN ZIG-ZAG (FULL SCREEN MOTION SHOWCASE)
-            TKR, TSM, TITL, DKV — Selang-seling Kiri & Kanan!
-            Latar Belakang Bersih & Terang dengan Teks Gelap Kontras Tinggi
-            ============================        {/* =======================================================
-            5. SECTION 4 JURUSAN ZIG-ZAG (MOTION SHOWCASE)
-            TKR, TSM, TITL, DKV — Clean, Concise & High Contrast
+            5. SECTION 4 PROGRAM KEAHLIAN — TEMA BIRU TERANG & BERSIH
             ======================================================= */}
-        <section style={{
-          background: '#FFFFFF',
-          color: '#0F172A',
-          padding: 'clamp(5rem, 8vw, 7.5rem) var(--space-6)',
-          borderTop: '1px solid #E2E8F0',
-        }}>
-          <div style={{ maxWidth: 'var(--max-content-width)', margin: '0 auto' }}>
-            <div style={{ textAlign: 'center', marginBottom: 'clamp(3.5rem, 6vw, 5.5rem)' }}>
-              <ScrollReveal animation="slide-up" duration={1400}>
-                <span className="section-overline">
-                  PROGRAM KEAHLIAN
-                </span>
-                <h2 className="section-headline">
-                  Keahlian Presisi untuk <span style={{ color: '#0046FF' }}>Masa Depan Industri</span>.
-                </h2>
-                <p className="section-subtitle">
-                  4 bidang kejuruan unggulan dengan kurikulum berbasis industri modern, fasilitas bengkel standar APM, dan sertifikasi BNSP nasional.
-                </p>
-              </ScrollReveal>
-            </div>
-
-            {/* List 4 Jurusan Selang-Seling (Zig-Zag) */}
-            <div style={{ display: 'grid', gap: 'clamp(4.5rem, 8vw, 7rem)' }}>
-              {JURUSAN_LIST.map((jurusan, index) => {
-                const isImageLeft = index % 2 === 1;
-
-                return (
-                  <div
-                    key={jurusan.id}
-                    style={{
-                      display: 'grid',
-                      gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))',
-                      gap: 'clamp(2.5rem, 5vw, 5rem)',
-                      alignItems: 'center',
-                    }}
-                  >
-                    {/* BAGIAN TEKS PENJELASAN */}
-                    <div style={{ order: isImageLeft ? 2 : 1 }}>
-                      <ScrollReveal animation={isImageLeft ? 'slide-right' : 'slide-left'} duration={1400}>
-                        <div>
-                          {/* Clean Overline Tag */}
-                          <div style={{
-                            display: 'inline-flex',
-                            alignItems: 'center',
-                            gap: '8px',
-                            padding: '0.35rem 0.85rem',
-                            background: `${jurusan.color}10`,
-                            color: jurusan.color,
-                            borderRadius: '999px',
-                            fontSize: '0.72rem',
-                            fontWeight: '700',
-                            letterSpacing: '0.08em',
-                            textTransform: 'uppercase',
-                            border: `1px solid ${jurusan.color}25`,
-                            marginBottom: '1rem',
-                          }}>
-                            <span style={{ width: '6px', height: '6px', borderRadius: '50%', background: jurusan.color }} />
-                            <span>0{index + 1} / {jurusan.badge}</span>
-                          </div>
-
-                          <h3 style={{
-                            fontSize: 'clamp(1.75rem, 3.2vw, 2.35rem)',
-                            fontWeight: '900',
-                            color: '#0F172A',
-                            lineHeight: 1.2,
-                            letterSpacing: '-0.025em',
-                            marginBottom: '1rem',
-                          }}>
-                            {jurusan.name} <span style={{ color: jurusan.color }}>({jurusan.shortName})</span>
-                          </h3>
-
-                          <p style={{
-                            fontSize: '0.98rem',
-                            lineHeight: 1.7,
-                            color: '#475569',
-                            marginBottom: '1.75rem',
-                            fontWeight: '400',
-                          }}>
-                            {jurusan.description}
-                          </p>
-
-                          {/* Highlight Keahlian — Clean Minimalist Tags without Emojis */}
-                          <div style={{ marginBottom: '2rem' }}>
-                            <div style={{
-                              fontSize: '0.72rem',
-                              color: '#64748B',
-                              fontWeight: '700',
-                              textTransform: 'uppercase',
-                              letterSpacing: '0.1em',
-                              marginBottom: '0.75rem',
-                            }}>
-                              Fokus Kompetensi
-                            </div>
-                            <div style={{
-                              display: 'grid',
-                              gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))',
-                              gap: '0.65rem',
-                            }}>
-                              {jurusan.highlights.map((h, hIdx) => (
-                                <div
-                                  key={hIdx}
-                                  style={{
-                                    display: 'flex',
-                                    alignItems: 'center',
-                                    gap: '10px',
-                                    fontSize: '0.82rem',
-                                    color: '#0F172A',
-                                    fontWeight: '600',
-                                    background: '#F8FAFC',
-                                    padding: '0.65rem 0.95rem',
-                                    borderRadius: '12px',
-                                    border: '1px solid #E2E8F0',
-                                    transition: 'all 0.2s ease',
-                                  }}
-                                >
-                                  <span style={{
-                                    width: '6px',
-                                    height: '6px',
-                                    borderRadius: '50%',
-                                    background: jurusan.color,
-                                    flexShrink: 0,
-                                  }} />
-                                  <span>{h}</span>
-                                </div>
-                              ))}
-                            </div>
-                          </div>
-
-                          {/* Clean CTA Button */}
-                          <Button
-                            onClick={() => navigate('/ppdb')}
-                            style={{
-                              background: '#0F172A',
-                              color: '#FFFFFF',
-                              fontWeight: '700',
-                              fontSize: '0.88rem',
-                              padding: '0.75rem 1.5rem',
-                              borderRadius: '12px',
-                              border: '1px solid #1E293B',
-                              display: 'inline-flex',
-                              alignItems: 'center',
-                              gap: '8px',
-                              boxShadow: '0 4px 14px rgba(15, 23, 42, 0.08)',
-                              transition: 'all 0.25s ease',
-                              cursor: 'pointer',
-                            }}
-                            onMouseEnter={(e) => {
-                              e.currentTarget.style.background = jurusan.color;
-                              e.currentTarget.style.borderColor = jurusan.color;
-                              e.currentTarget.style.boxShadow = `0 8px 20px ${jurusan.color}40`;
-                            }}
-                            onMouseLeave={(e) => {
-                              e.currentTarget.style.background = '#0F172A';
-                              e.currentTarget.style.borderColor = '#1E293B';
-                              e.currentTarget.style.boxShadow = '0 4px 14px rgba(15, 23, 42, 0.08)';
-                            }}
-                          >
-                            <span>Daftar Jurusan {jurusan.shortName}</span>
-                            <span>→</span>
-                          </Button>
-                        </div>
-                      </ScrollReveal>
-                    </div>
-
-                    {/* BAGIAN GAMBAR KEGIATAN PRAKTIK */}
-                    <div style={{ order: isImageLeft ? 1 : 2 }}>
-                      <ScrollReveal animation={isImageLeft ? 'slide-left' : 'slide-right'} duration={1400}>
-                        <div
-                          className="card-interactive"
-                          style={{
-                            position: 'relative',
-                            borderRadius: '24px',
-                            overflow: 'hidden',
-                            boxShadow: '0 20px 45px -12px rgba(15, 23, 42, 0.12)',
-                            background: '#FFFFFF',
-                            border: '1px solid rgba(226, 232, 240, 0.8)',
-                          }}
-                        >
-                          {/* Clean Frosted Badge (Top-Left) */}
-                          <div style={{
-                            position: 'absolute',
-                            top: '1rem',
-                            left: '1rem',
-                            zIndex: 3,
-                            background: 'rgba(255, 255, 255, 0.94)',
-                            backdropFilter: 'blur(16px)',
-                            WebkitBackdropFilter: 'blur(16px)',
-                            padding: '0.45rem 0.85rem',
-                            borderRadius: '10px',
-                            boxShadow: '0 8px 20px -4px rgba(15, 23, 42, 0.1)',
-                            border: '1px solid rgba(255, 255, 255, 0.8)',
-                            display: 'inline-flex',
-                            alignItems: 'center',
-                            gap: '8px',
-                            fontSize: '0.72rem',
-                            fontWeight: '700',
-                            color: '#0F172A',
-                          }}>
-                            <span style={{ width: '6px', height: '6px', borderRadius: '50%', background: jurusan.color }} />
-                            <span>Standar Kompetensi BNSP</span>
-                          </div>
-
-                          <img
-                            src={jurusan.image}
-                            alt={`Kegiatan Praktik Siswa ${jurusan.name}`}
-                            style={{
-                              width: '100%',
-                              height: 'auto',
-                              minHeight: '360px',
-                              maxHeight: '460px',
-                              objectFit: 'cover',
-                              display: 'block',
-                              transition: 'transform 0.8s cubic-bezier(0.16, 1, 0.3, 1)',
-                            }}
-                            onMouseEnter={(e) => e.currentTarget.style.transform = 'scale(1.03)'}
-                            onMouseLeave={(e) => e.currentTarget.style.transform = 'scale(1)'}
-                          />
-
-                          {/* Clean Bottom Overlay */}
-                          <div style={{
-                            position: 'absolute',
-                            bottom: '1rem',
-                            left: '1rem',
-                            right: '1rem',
-                            padding: '0.75rem 1rem',
-                            background: 'rgba(15, 23, 42, 0.82)',
-                            backdropFilter: 'blur(16px)',
-                            WebkitBackdropFilter: 'blur(16px)',
-                            borderRadius: '14px',
-                            color: 'white',
-                            display: 'flex',
-                            alignItems: 'center',
-                            justifyContent: 'space-between',
-                            border: '1px solid rgba(255, 255, 255, 0.1)',
-                          }}>
-                            <div>
-                              <div style={{ fontSize: '0.68rem', color: '#93C5FD', fontWeight: '700', textTransform: 'uppercase', letterSpacing: '0.08em' }}>
-                                Fasilitas Praktik
-                              </div>
-                              <div style={{ fontSize: '0.85rem', fontWeight: '700', color: '#FFFFFF' }}>
-                                Laboratorium & Bengkel {jurusan.shortName}
-                              </div>
-                            </div>
-                            <span style={{
-                              fontSize: '0.7rem',
-                              fontWeight: '600',
-                              color: '#E2E8F0',
-                              background: 'rgba(255, 255, 255, 0.1)',
-                              padding: '3px 9px',
-                              borderRadius: '6px',
-                            }}>
-                              94% Serapan
-                            </span>
-                          </div>
-                        </div>
-                      </ScrollReveal>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-        </section>
+        <ProgramKeahlianSection />
 
 
         {/* =======================================================
@@ -1908,21 +1447,6 @@ export default function HomePage() {
                     }}
                   >
                     📝 Isi Formulir PPDB Online Sekarang →
-                  </Button>
-                  <Button
-                    size="lg"
-                    variant="outline"
-                    onClick={() => navigate('/login')}
-                    className="btn-electric-outline"
-                    style={{
-                      borderColor: 'rgba(255, 255, 255, 0.4)',
-                      color: '#FFFFFF',
-                      background: 'rgba(255, 255, 255, 0.08)',
-                      backdropFilter: 'blur(8px)',
-                      padding: '14px 28px',
-                    }}
-                  >
-                    🔑 Masuk Portal SIA Guru / Admin
                   </Button>
                 </div>
 

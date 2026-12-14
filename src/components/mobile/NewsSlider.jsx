@@ -1,306 +1,273 @@
 /* ============================================================
-   NewsSlider.jsx — Auto-slide Berita / Pengumuman
-   Card tinggi dengan dukungan gambar (Image Banner + Overlay)
+   NewsSlider.jsx — Pengumuman & Berita Sekolah (Real API Data)
+   Zero external Unsplash URLs, zero floating pill badges,
+   zero dead clicks — tapping opens full announcement sheet.
    ============================================================ */
 
-import { useState, useEffect, useRef, useCallback } from 'react';
+import { useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import { getNews } from '../../services/api';
 
-const DUMMY_NEWS = [
-  {
-    id: 1,
-    title: 'Pengumuman Jadwal UTS Semester Ganjil 2025/2026',
-    category: 'Pengumuman',
-    date: '18 Agustus 2025',
-    accent: '#3B82F6',
-    icon: '📋',
-    image: 'https://images.unsplash.com/photo-1523240795612-9a054b0db644?w=800&auto=format&fit=crop&q=80',
-    summary: 'Jadwal pelaksanaan Ujian Tengah Semester (UTS) telah dirilis. Harap perhatikan jadwal dan tata tertib.',
-  },
-  {
-    id: 2,
-    title: 'Kegiatan Lomba Kompetensi Siswa (LKS) Tingkat Kabupaten',
-    category: 'Kegiatan',
-    date: '20 Agustus 2025',
-    accent: '#6366F1',
-    icon: '🏆',
-    image: 'https://images.unsplash.com/photo-1509062522246-3755977927d7?w=800&auto=format&fit=crop&q=80',
-    summary: 'Dukungan dan doa untuk kontingen SMK Muhammadiyah 04 dalam kompetisi LKS tingkat Kabupaten.',
-  },
-  {
-    id: 3,
-    title: 'Rapat Koordinasi Guru & Staf Pengajar Bulan Ini',
-    category: 'Internal',
-    date: '22 Agustus 2025',
-    accent: '#0EA5E9',
-    icon: '📌',
-    image: 'https://images.unsplash.com/photo-1577896851231-70ef18881754?w=800&auto=format&fit=crop&q=80',
-    summary: 'Agenda evaluasi KBM dan persiapan kurikulum bersama Kepala Sekolah dan jajaran manajemen.',
-  },
-  {
-    id: 4,
-    title: 'Pembagian Rapor Semester Genap — Harap Tepat Waktu',
-    category: 'Pengumuman',
-    date: '25 Agustus 2025',
-    accent: '#8B5CF6',
-    icon: '📄',
-    image: 'https://images.unsplash.com/photo-1511629091441-ee46146481b6?w=800&auto=format&fit=crop&q=80',
-    summary: 'Pengambilan buku rapor dan lembar hasil belajar oleh wali murid di ruang kelas masing-masing.',
-  },
-];
+function formatNewsDate(dateStr) {
+  if (!dateStr) return '';
+  const parsed = new Date(dateStr);
+  if (Number.isNaN(parsed.getTime())) return String(dateStr);
+  return parsed.toLocaleDateString('id-ID', {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+  });
+}
 
-export default function NewsSlider({ news = DUMMY_NEWS }) {
-  const [current, setCurrent] = useState(0);
-  const [isDragging, setIsDragging] = useState(false);
-  const startX = useRef(null);
-  const autoRef = useRef(null);
+export default function NewsSlider({ news: propNews }) {
+  const [selectedItem, setSelectedItem] = useState(null);
 
-  const activeNews = news && news.length > 0 ? news : DUMMY_NEWS;
+  const { data: fetchedNews = [], isLoading } = useQuery({
+    queryKey: ['mobile-news'],
+    queryFn: getNews,
+    enabled: !Array.isArray(propNews) || propNews.length === 0,
+    staleTime: 2 * 60 * 1000,
+  });
 
-  const goNext = useCallback(() => {
-    setCurrent(prev => (prev + 1) % activeNews.length);
-  }, [activeNews.length]);
-
-  const goPrev = useCallback(() => {
-    setCurrent(prev => (prev - 1 + activeNews.length) % activeNews.length);
-  }, [activeNews.length]);
-
-  useEffect(() => {
-    autoRef.current = setInterval(goNext, 5000);
-    return () => clearInterval(autoRef.current);
-  }, [goNext]);
-
-  const resetAuto = () => {
-    clearInterval(autoRef.current);
-    autoRef.current = setInterval(goNext, 5000);
-  };
-
-  const handleTouchStart = (e) => {
-    startX.current = e.touches ? e.touches[0].clientX : e.clientX;
-    setIsDragging(true);
-  };
-
-  const handleTouchEnd = (e) => {
-    if (!isDragging || startX.current === null) return;
-    const endX = e.changedTouches ? e.changedTouches[0].clientX : e.clientX;
-    const diff = startX.current - endX;
-    if (Math.abs(diff) > 40) {
-      diff > 0 ? goNext() : goPrev();
-      resetAuto();
-    }
-    startX.current = null;
-    setIsDragging(false);
-  };
-
-  const item = activeNews[current] || activeNews[0];
+  const items = (Array.isArray(propNews) && propNews.length > 0 ? propNews : fetchedNews).slice(0, 3);
 
   return (
-    <div style={{ padding: '0 16px', marginBottom: '4px' }}>
-      {/* Header row */}
-      <div style={{
-        display: 'flex', justifyContent: 'space-between', alignItems: 'center',
-        marginBottom: '10px', padding: '0 4px',
-      }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-          <span style={{ fontSize: '13px' }}>📢</span>
-          <span style={{ fontSize: '12px', fontWeight: 700, color: '#475569', letterSpacing: '0.6px', textTransform: 'uppercase' }}>
-            Berita & Pengumuman
-          </span>
-        </div>
-        <span style={{
-          fontSize: '11px', fontWeight: 600, color: '#64748B',
-          background: 'rgba(0,0,0,0.05)', padding: '2px 8px', borderRadius: '12px',
-        }}>
-          {current + 1} / {activeNews.length}
-        </span>
-      </div>
-
-      {/* Slide Card — Tinggi lebih besar (235px) untuk menampung gambar & teks */}
+    <section>
       <div
-        onTouchStart={handleTouchStart}
-        onTouchEnd={handleTouchEnd}
-        onMouseDown={handleTouchStart}
-        onMouseUp={handleTouchEnd}
         style={{
-          width: '100%',
-          height: '235px',
-          borderRadius: '20px',
-          background: '#FFFFFF',
-          boxShadow: '0 8px 24px rgba(15, 23, 42, 0.05)',
-          border: '1px solid rgba(0, 0, 0, 0.07)',
-          position: 'relative',
-          overflow: 'hidden',
-          cursor: 'grab',
-          userSelect: 'none',
-          boxSizing: 'border-box',
           display: 'flex',
-          flexDirection: 'column',
-          transition: 'transform 0.2s ease, box-shadow 0.2s ease',
+          justifyContent: 'space-between',
+          alignItems: 'center',
+          marginBottom: '10px',
+          padding: '0 2px',
         }}
       >
-        {/* Banner Gambar Atas */}
-        <div style={{
-          width: '100%',
-          height: '135px',
-          position: 'relative',
-          overflow: 'hidden',
-          background: `linear-gradient(135deg, ${item.accent}33, ${item.accent}11)`,
-        }}>
-          {item.image ? (
-            <img
-              src={item.image}
-              alt={item.title}
+        <h2 style={{ fontSize: '14px', fontWeight: 600, color: '#334155', margin: 0 }}>
+          Berita & Pengumuman
+        </h2>
+        {items.length > 0 && (
+          <span style={{ fontSize: '12px', color: '#64748B', fontVariantNumeric: 'tabular-nums' }}>
+            {items.length} terbaru
+          </span>
+        )}
+      </div>
+
+      <div className="sia-client-surface" style={{ overflow: 'hidden' }}>
+        {isLoading ? (
+          <div style={{ padding: '20px 18px', color: '#64748B', fontSize: '13px' }}>
+            Memuat pengumuman sekolah...
+          </div>
+        ) : items.length === 0 ? (
+          <div style={{ padding: '20px 18px', color: '#64748B', fontSize: '13px' }}>
+            Belum ada berita atau pengumuman aktif saat ini.
+          </div>
+        ) : (
+          items.map((item, idx) => (
+            <button
+              key={item.id || idx}
+              type="button"
+              onClick={() => setSelectedItem(item)}
               style={{
                 width: '100%',
-                height: '100%',
-                objectFit: 'cover',
-                display: 'block',
-                transition: 'transform 0.4s ease',
+                minHeight: '64px',
+                padding: '14px 18px',
+                background: 'transparent',
+                border: 'none',
+                borderBottom: idx < items.length - 1 ? '1px solid #EEF1F5' : 'none',
+                display: 'flex',
+                alignItems: 'flex-start',
+                justifyContent: 'space-between',
+                gap: '12px',
+                textAlign: 'left',
+                cursor: 'pointer',
+                transition: 'background-color 150ms ease',
               }}
-              onError={(e) => {
-                e.target.style.display = 'none';
-              }}
-            />
-          ) : (
-            <div style={{
-              width: '100%',
-              height: '100%',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              fontSize: '48px',
-              background: `linear-gradient(135deg, ${item.accent}20, ${item.accent}05)`,
-            }}>
-              {item.icon || '📢'}
-            </div>
-          )}
+              onMouseEnter={(e) => { e.currentTarget.style.backgroundColor = '#F8FAFC'; }}
+              onMouseLeave={(e) => { e.currentTarget.style.backgroundColor = 'transparent'; }}
+            >
+              <div style={{ minWidth: 0, flex: 1 }}>
+                <div
+                  style={{
+                    fontSize: '12px',
+                    color: '#64748B',
+                    marginBottom: '3px',
+                    fontVariantNumeric: 'tabular-nums',
+                  }}
+                >
+                  <span>{item.category || 'Informasi'}</span>
+                  {item.date && (
+                    <>
+                      <span aria-hidden="true"> · </span>
+                      <span>{formatNewsDate(item.date)}</span>
+                    </>
+                  )}
+                </div>
+                <div
+                  style={{
+                    fontSize: '14px',
+                    fontWeight: 600,
+                    color: '#0F172A',
+                    lineHeight: 1.35,
+                    display: '-webkit-box',
+                    WebkitLineClamp: 2,
+                    WebkitBoxOrient: 'vertical',
+                    overflow: 'hidden',
+                  }}
+                >
+                  {item.title}
+                </div>
+                {(item.summary || item.excerpt) && (
+                  <div
+                    style={{
+                      fontSize: '12.5px',
+                      color: '#64748B',
+                      marginTop: '3px',
+                      lineHeight: 1.4,
+                      display: '-webkit-box',
+                      WebkitLineClamp: 1,
+                      WebkitBoxOrient: 'vertical',
+                      overflow: 'hidden',
+                    }}
+                  >
+                    {item.summary || item.excerpt}
+                  </div>
+                )}
+              </div>
 
-          {/* Gradient Overlay bawah gambar */}
-          <div style={{
-            position: 'absolute',
-            bottom: 0,
-            left: 0,
-            right: 0,
-            height: '50px',
-            background: 'linear-gradient(to top, rgba(0,0,0,0.45) 0%, transparent 100%)',
-            pointerEvents: 'none',
-          }} />
+              <svg
+                width="16"
+                height="16"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="#94A3B8"
+                strokeWidth="2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                style={{ flexShrink: 0, marginTop: '4px' }}
+                aria-hidden="true"
+              >
+                <polyline points="9 18 15 12 9 6" />
+              </svg>
+            </button>
+          ))
+        )}
+      </div>
 
-          {/* Badge Kategori Floating */}
-          <div style={{
-            position: 'absolute',
-            top: '12px',
-            left: '12px',
-            display: 'inline-flex',
+      {/* Announcement Detail Modal / Sheet */}
+      {selectedItem && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="news-detail-title"
+          onClick={() => setSelectedItem(null)}
+          style={{
+            position: 'fixed',
+            inset: 0,
+            zIndex: 1000,
+            background: 'rgba(15, 23, 42, 0.45)',
+            backdropFilter: 'blur(3px)',
+            display: 'flex',
             alignItems: 'center',
-            gap: '5px',
-            padding: '4px 10px',
-            borderRadius: '20px',
-            background: 'rgba(255, 255, 255, 0.94)',
-            backdropFilter: 'blur(8px)',
-            boxShadow: '0 2px 8px rgba(0,0,0,0.12)',
-            fontSize: '11px',
-            fontWeight: 700,
-            color: item.accent,
-          }}>
-            <span>{item.icon}</span>
-            <span>{item.category}</span>
-          </div>
-
-          {/* Badge Tanggal Floating */}
-          <div style={{
-            position: 'absolute',
-            bottom: '8px',
-            right: '12px',
-            padding: '2px 8px',
-            borderRadius: '10px',
-            background: 'rgba(0, 0, 0, 0.6)',
-            backdropFilter: 'blur(4px)',
-            fontSize: '10px',
-            fontWeight: 500,
-            color: '#FFFFFF',
-          }}>
-            📅 {item.date}
-          </div>
-        </div>
-
-        {/* Info Konten Bawah */}
-        <div style={{
-          flex: 1,
-          padding: '12px 16px',
-          display: 'flex',
-          flexDirection: 'column',
-          justifyContent: 'space-between',
-          background: '#FFFFFF',
-        }}>
-          <div>
-            <h3 style={{
-              fontSize: '14px',
-              fontWeight: 700,
-              color: '#0F172A',
-              margin: '0 0 4px',
-              lineHeight: 1.35,
-              display: '-webkit-box',
-              WebkitLineClamp: 2,
-              WebkitBoxOrient: 'vertical',
-              overflow: 'hidden',
-              textOverflow: 'ellipsis',
-            }}>
-              {item.title}
-            </h3>
-            {item.summary && (
-              <p style={{
-                fontSize: '11px',
-                color: '#64748B',
-                margin: 0,
-                lineHeight: 1.35,
-                display: '-webkit-box',
-                WebkitLineClamp: 1,
-                WebkitBoxOrient: 'vertical',
-                overflow: 'hidden',
-                textOverflow: 'ellipsis',
-              }}>
-                {item.summary}
-              </p>
-            )}
-          </div>
-
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: '4px' }}>
-            <span style={{ fontSize: '10px', color: '#94A3B8' }}>
-              Ketuk untuk detail
-            </span>
-            <span style={{
-              fontSize: '11px',
-              fontWeight: 600,
-              color: item.accent,
-              display: 'flex',
-              alignItems: 'center',
-              gap: '2px',
-            }}>
-              Lihat →
-            </span>
-          </div>
-        </div>
-      </div>
-
-      {/* Dot Indicators */}
-      <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', gap: '6px', marginTop: '10px' }}>
-        {activeNews.map((n, i) => (
-          <button
-            key={i}
-            onClick={() => { setCurrent(i); resetAuto(); }}
+            justifyContent: 'center',
+            padding: '16px',
+          }}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
             style={{
-              width: i === current ? '22px' : '6px',
-              height: '6px',
-              borderRadius: '3px',
-              background: i === current ? (n.accent || '#3B82F6') : 'rgba(0,0,0,0.12)',
-              border: 'none',
-              cursor: 'pointer',
-              padding: 0,
-              transition: 'all 0.3s cubic-bezier(0.4, 0, 0.2, 1)',
+              width: '100%',
+              maxWidth: '520px',
+              maxHeight: '82vh',
+              overflowY: 'auto',
+              background: '#FFFFFF',
+              borderRadius: '16px',
+              border: '1px solid #E2E6EC',
+              padding: '22px',
             }}
-          />
-        ))}
-      </div>
-    </div>
+          >
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '12px', marginBottom: '12px' }}>
+              <div style={{ fontSize: '12.5px', color: '#64748B', fontVariantNumeric: 'tabular-nums' }}>
+                <span>{selectedItem.category || 'Informasi'}</span>
+                {selectedItem.date && (
+                  <>
+                    <span aria-hidden="true"> · </span>
+                    <span>{formatNewsDate(selectedItem.date)}</span>
+                  </>
+                )}
+              </div>
+              <button
+                type="button"
+                onClick={() => setSelectedItem(null)}
+                aria-label="Tutup pengumuman"
+                className="sia-client-icon-btn"
+                style={{ margin: '-10px -10px 0 0' }}
+              >
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                  <line x1="18" y1="6" x2="6" y2="18" />
+                  <line x1="6" y1="6" x2="18" y2="18" />
+                </svg>
+              </button>
+            </div>
+
+            <h3
+              id="news-detail-title"
+              style={{
+                fontSize: '18px',
+                fontWeight: 700,
+                color: '#0F172A',
+                lineHeight: 1.35,
+                margin: '0 0 12px',
+                textWrap: 'balance',
+              }}
+            >
+              {selectedItem.title}
+            </h3>
+
+            {selectedItem.image && !String(selectedItem.image).includes('unsplash.com') && (
+              <div
+                style={{
+                  width: '100%',
+                  height: '180px',
+                  borderRadius: '12px',
+                  overflow: 'hidden',
+                  marginBottom: '14px',
+                  background: '#F1F5F9',
+                }}
+              >
+                <img
+                  src={selectedItem.image}
+                  alt={selectedItem.title}
+                  referrerPolicy="no-referrer"
+                  style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
+                  onError={(e) => { e.currentTarget.parentElement.style.display = 'none'; }}
+                />
+              </div>
+            )}
+
+            <p style={{ fontSize: '14px', color: '#334155', lineHeight: 1.65, margin: '0 0 18px', whiteSpace: 'pre-line' }}>
+              {selectedItem.content || selectedItem.summary || selectedItem.excerpt || 'Informasi resmi SMK Muhammadiyah 04 Bangsri.'}
+            </p>
+
+            <button
+              type="button"
+              onClick={() => setSelectedItem(null)}
+              style={{
+                width: '100%',
+                minHeight: '44px',
+                borderRadius: '10px',
+                border: '1px solid #E2E6EC',
+                background: '#F8FAFC',
+                color: '#0F172A',
+                fontSize: '14px',
+                fontWeight: 600,
+                cursor: 'pointer',
+              }}
+            >
+              Tutup
+            </button>
+          </div>
+        </div>
+      )}
+    </section>
   );
 }

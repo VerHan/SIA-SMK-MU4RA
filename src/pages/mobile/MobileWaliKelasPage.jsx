@@ -32,20 +32,15 @@ export default function MobileWaliKelasPage() {
   return (
     <div style={{ padding: '16px 16px 32px', display: 'flex', flexDirection: 'column', gap: '12px' }}>
       {/* Header */}
-      <div style={{
-        background: 'linear-gradient(135deg, #1D4ED8 0%, #3B82F6 100%)',
-        borderRadius: '18px',
-        padding: '16px 18px',
-        color: 'white',
-      }}>
-        <div style={{ fontSize: '11px', opacity: 0.9, fontWeight: 600, textTransform: 'uppercase' }}>
+      <div style={{ marginBottom: '2px' }}>
+        <div style={{ fontSize: '12.5px', fontWeight: 600, color: '#1D4ED8', marginBottom: '2px' }}>
           Monitoring Wali Kelas
         </div>
-        <h1 style={{ fontSize: '18px', fontWeight: 800, marginTop: '4px', color: '#FFFFFF' }}>
-          Kondisi Kehadiran {activeClass !== '-' ? `Kelas ${activeClass}` : 'Kelas Binaan'}
+        <h1 style={{ fontSize: '20px', fontWeight: 700, color: '#0F172A', letterSpacing: '-0.02em', margin: '0 0 4px' }}>
+          Kehadiran {activeClass !== '-' ? `Kelas ${activeClass}` : 'Kelas Binaan'}
         </h1>
-        <p style={{ fontSize: '12px', opacity: 0.9, marginTop: '4px', lineHeight: 1.4 }}>
-          Siswa dengan status merah atau kuning otomatis ditampilkan di urutan teratas untuk tindak lanjut cepat.
+        <p style={{ fontSize: '13px', color: '#64748B', margin: 0, lineHeight: 1.45 }}>
+          Siswa berstatus perlu perhatian otomatis tampil di urutan teratas untuk tindak lanjut cepat.
         </p>
       </div>
 

@@ -140,24 +140,24 @@ export default function MobileMonitoringKelasPage() {
   return (
     <div style={{ padding: '12px 16px 32px', display: 'flex', flexDirection: 'column', gap: '12px' }}>
       {/* Header Compact */}
-      <div style={{
-        background: 'linear-gradient(135deg, #B45309 0%, #D97706 100%)',
-        borderRadius: '16px',
-        padding: '14px 16px',
-        color: '#FFFFFF',
-        display: 'flex',
-        justifyContent: 'space-between',
-        alignItems: 'flex-start',
-        gap: '10px',
-      }}>
+      <div
+        className="sia-client-surface"
+        style={{
+          padding: '16px 18px',
+          display: 'flex',
+          justifyContent: 'space-between',
+          alignItems: 'flex-start',
+          gap: '12px',
+        }}
+      >
         <div style={{ minWidth: 0 }}>
-          <div style={{ fontSize: '11px', fontWeight: 700, opacity: 0.9, letterSpacing: '0.04em', textTransform: 'uppercase' }}>
+          <div style={{ fontSize: '12.5px', fontWeight: 600, color: '#1D4ED8' }}>
             Pengawas Kelas Live
           </div>
-          <h1 style={{ fontSize: '18px', fontWeight: 800, margin: '3px 0 2px', color: '#FFFFFF' }}>
+          <h1 style={{ fontSize: '19px', fontWeight: 700, margin: '2px 0 3px', color: '#0F172A', letterSpacing: '-0.02em' }}>
             {selectedDay}, Jam ke-{selectedJam}
           </h1>
-          <p style={{ fontSize: '12px', opacity: 0.9, margin: 0, fontVariantNumeric: 'tabular-nums' }}>
+          <p style={{ fontSize: '12.5px', color: '#64748B', margin: 0, fontVariantNumeric: 'tabular-nums' }}>
             {activeSlot ? `${activeSlot.start} – ${activeSlot.end}` : selectedDate} · {summary.total} kelas
           </p>
         </div>
@@ -167,14 +167,15 @@ export default function MobileMonitoringKelasPage() {
             onClick={handleResetNow}
             style={{
               minHeight: '44px',
-              padding: '0 10px',
+              padding: '0 12px',
               borderRadius: '10px',
-              background: 'rgba(255,255,255,0.2)',
-              border: '1px solid rgba(255,255,255,0.35)',
-              color: '#FFFFFF',
-              fontSize: '12px',
-              fontWeight: 700,
+              background: '#F8FAFC',
+              border: '1px solid #CBD5E1',
+              color: '#0F172A',
+              fontSize: '12.5px',
+              fontWeight: 600,
               cursor: 'pointer',
+              whiteSpace: 'nowrap',
             }}
           >
             Sekarang
@@ -187,15 +188,25 @@ export default function MobileMonitoringKelasPage() {
               minWidth: '44px',
               minHeight: '44px',
               borderRadius: '10px',
-              background: 'rgba(255,255,255,0.2)',
-              border: '1px solid rgba(255,255,255,0.35)',
+              background: '#1D4ED8',
+              border: 'none',
               color: '#FFFFFF',
+              display: 'inline-flex',
+              alignItems: 'center',
+              justifyContent: 'center',
               fontSize: '13px',
               fontWeight: 700,
               cursor: 'pointer',
             }}
           >
-            {isFetching && !isLoading ? '…' : '↻'}
+            {isFetching && !isLoading ? (
+              '…'
+            ) : (
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d="M21 12a9 9 0 1 1-2.64-6.36" />
+                <polyline points="21 3 21 9 15 9" />
+              </svg>
+            )}
           </button>
         </div>
       </div>
