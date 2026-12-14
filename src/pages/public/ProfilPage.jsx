@@ -160,20 +160,20 @@ export default function ProfilPage() {
         style={{
           background: 'linear-gradient(180deg, #EFF6FF 0%, #FFFFFF 100%)',
           borderBottom: '1px solid #DBEAFE',
-          padding: 'clamp(4rem, 8vw, 6.25rem) var(--space-6)',
+          padding: 'clamp(2.75rem, 7vw, 6rem) clamp(1rem, 4vw, 1.5rem)',
         }}
       >
         <div
+          className="pub-section-header"
           style={{
             maxWidth: '900px',
             margin: '0 auto',
-            textAlign: 'center',
           }}
         >
           <p
             style={{
-              margin: '0 0 0.85rem',
-              fontSize: '0.85rem',
+              margin: '0 0 0.75rem',
+              fontSize: '0.82rem',
               fontWeight: 700,
               color: '#1D4ED8',
               letterSpacing: '0.04em',
@@ -184,14 +184,13 @@ export default function ProfilPage() {
 
           <h1
             style={{
-              margin: '0 auto 1.25rem',
+              margin: '0 auto 1rem',
               maxWidth: '780px',
-              fontSize: 'clamp(2.1rem, 4.8vw, 3.5rem)',
+              fontSize: 'clamp(1.65rem, 4.8vw, 3.4rem)',
               fontWeight: 800,
-              lineHeight: 1.1,
+              lineHeight: 1.16,
               letterSpacing: '-0.03em',
               color: '#0F172A',
-              textWrap: 'balance',
             }}
           >
             Selamat Datang di{' '}
@@ -200,9 +199,9 @@ export default function ProfilPage() {
 
           <p
             style={{
-              margin: '0 auto 2rem',
+              margin: '0 auto 1.75rem',
               maxWidth: '640px',
-              fontSize: 'clamp(0.98rem, 1.8vw, 1.1rem)',
+              fontSize: 'clamp(0.92rem, 1.8vw, 1.08rem)',
               lineHeight: 1.7,
               color: '#475569',
             }}
@@ -212,6 +211,7 @@ export default function ProfilPage() {
           </p>
 
           <div
+            className="pub-hero-cta-row"
             style={{
               display: 'flex',
               justifyContent: 'center',
@@ -246,14 +246,14 @@ export default function ProfilPage() {
         style={{
           maxWidth: 'var(--max-content-width)',
           margin: '0 auto',
-          padding: 'clamp(4rem, 7vw, 6rem) var(--space-6)',
+          padding: 'clamp(3rem, 7vw, 6rem) clamp(1rem, 4vw, 1.5rem)',
         }}
       >
         <div
           style={{
             display: 'grid',
-            gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))',
-            gap: 'clamp(2rem, 4.5vw, 3.5rem)',
+            gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 300px), 1fr))',
+            gap: 'clamp(1.5rem, 4.5vw, 3.5rem)',
             alignItems: 'stretch',
           }}
         >
@@ -343,15 +343,10 @@ export default function ProfilPage() {
                 {SCHOOL_IDENTITY_ROWS.map((row, idx) => (
                   <div
                     key={row.label}
+                    className="profil-identity-row"
                     style={{
-                      display: 'grid',
-                      gridTemplateColumns: 'minmax(125px, 165px) 1fr',
-                      gap: '12px',
-                      padding: '11px 0',
                       borderTop: idx === 0 ? '1px solid #E2E8F0' : 'none',
                       borderBottom: '1px solid #E2E8F0',
-                      fontSize: '0.88rem',
-                      lineHeight: 1.5,
                     }}
                   >
                     <dt style={{ margin: 0, color: '#64748B', fontWeight: 500 }}>{row.label}</dt>
@@ -381,11 +376,11 @@ export default function ProfilPage() {
           background: '#FFFFFF',
           borderTop: '1px solid #E2E8F0',
           borderBottom: '1px solid #E2E8F0',
-          padding: 'clamp(4rem, 7vw, 6rem) var(--space-6)',
+          padding: 'clamp(3rem, 7vw, 6rem) clamp(1rem, 4vw, 1.5rem)',
         }}
       >
         <div style={{ maxWidth: 'var(--max-content-width)', margin: '0 auto' }}>
-          <div style={{ textAlign: 'center', marginBottom: 'clamp(2rem, 4vw, 3rem)' }}>
+          <div className="pub-section-header" style={{ marginBottom: 'clamp(1.75rem, 4vw, 3rem)' }}>
             <p
               style={{
                 margin: '0 0 0.5rem',
@@ -400,7 +395,7 @@ export default function ProfilPage() {
             <h2
               style={{
                 margin: 0,
-                fontSize: 'clamp(1.75rem, 3.4vw, 2.4rem)',
+                fontSize: 'clamp(1.5rem, 3.4vw, 2.4rem)',
                 fontWeight: 800,
                 letterSpacing: '-0.025em',
                 color: '#0F172A',
@@ -413,8 +408,8 @@ export default function ProfilPage() {
           <div
             style={{
               display: 'grid',
-              gridTemplateColumns: 'repeat(auto-fit, minmax(310px, 1fr))',
-              gap: '1.75rem',
+              gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 300px), 1fr))',
+              gap: '1.5rem',
               alignItems: 'stretch',
             }}
           >
@@ -558,12 +553,12 @@ export default function ProfilPage() {
       <section
         style={{
           background: '#F8FAFC',
-          padding: 'clamp(4rem, 7vw, 6rem) var(--space-6)',
+          padding: 'clamp(3rem, 7vw, 6rem) clamp(1rem, 4vw, 1.5rem)',
           borderBottom: '1px solid #E2E8F0',
         }}
       >
         <div style={{ maxWidth: 'var(--max-content-width)', margin: '0 auto' }}>
-          <div style={{ textAlign: 'center', marginBottom: 'clamp(2.25rem, 4vw, 3.25rem)' }}>
+          <div className="pub-section-header" style={{ marginBottom: 'clamp(1.75rem, 4vw, 3.25rem)' }}>
             <p
               style={{
                 margin: '0 0 0.5rem',
@@ -579,7 +574,7 @@ export default function ProfilPage() {
               style={{
                 margin: '0 auto 0.75rem',
                 maxWidth: '680px',
-                fontSize: 'clamp(1.75rem, 3.4vw, 2.4rem)',
+                fontSize: 'clamp(1.5rem, 3.4vw, 2.4rem)',
                 fontWeight: 800,
                 letterSpacing: '-0.025em',
                 color: '#0F172A',
@@ -591,7 +586,7 @@ export default function ProfilPage() {
               style={{
                 margin: '0 auto',
                 maxWidth: '600px',
-                fontSize: '0.95rem',
+                fontSize: 'clamp(0.92rem, 1.8vw, 0.95rem)',
                 lineHeight: 1.65,
                 color: '#475569',
               }}
@@ -604,7 +599,7 @@ export default function ProfilPage() {
           <div
             style={{
               display: 'grid',
-              gridTemplateColumns: 'repeat(auto-fit, minmax(250px, 1fr))',
+              gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 240px), 1fr))',
               gap: '1rem',
             }}
           >
@@ -665,7 +660,7 @@ export default function ProfilPage() {
       <section
         style={{
           background: 'linear-gradient(180deg, #EFF6FF 0%, #FFFFFF 100%)',
-          padding: 'clamp(4.5rem, 7.5vw, 6.5rem) var(--space-6)',
+          padding: 'clamp(3.25rem, 7vw, 6.5rem) clamp(1rem, 4vw, 1.5rem)',
           borderBottom: '1px solid #DBEAFE',
         }}
       >
@@ -673,8 +668,8 @@ export default function ProfilPage() {
           <div
             style={{
               display: 'grid',
-              gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))',
-              gap: 'clamp(2rem, 4.5vw, 3.75rem)',
+              gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 300px), 1fr))',
+              gap: 'clamp(1.75rem, 4.5vw, 3.75rem)',
               alignItems: 'stretch',
             }}
           >
@@ -877,11 +872,11 @@ export default function ProfilPage() {
         ref={locationRef}
         style={{
           background: '#FFFFFF',
-          padding: 'clamp(4rem, 7vw, 6rem) var(--space-6)',
+          padding: 'clamp(3rem, 7vw, 6rem) clamp(1rem, 4vw, 1.5rem)',
         }}
       >
         <div style={{ maxWidth: 'var(--max-content-width)', margin: '0 auto' }}>
-          <div style={{ marginBottom: 'clamp(1.75rem, 3.5vw, 2.5rem)' }}>
+          <div style={{ marginBottom: 'clamp(1.5rem, 3.5vw, 2.5rem)', textAlign: 'left' }}>
             <p
               style={{
                 margin: '0 0 0.45rem',
@@ -896,7 +891,7 @@ export default function ProfilPage() {
             <h2
               style={{
                 margin: '0 0 0.65rem',
-                fontSize: 'clamp(1.75rem, 3.4vw, 2.4rem)',
+                fontSize: 'clamp(1.5rem, 3.4vw, 2.4rem)',
                 fontWeight: 800,
                 letterSpacing: '-0.025em',
                 color: '#0F172A',
@@ -904,7 +899,7 @@ export default function ProfilPage() {
             >
               Temukan Kampus Kami di Google Maps
             </h2>
-            <p style={{ margin: 0, maxWidth: '620px', fontSize: '0.95rem', lineHeight: 1.65, color: '#475569' }}>
+            <p style={{ margin: 0, maxWidth: '620px', fontSize: 'clamp(0.92rem, 1.8vw, 0.95rem)', lineHeight: 1.65, color: '#475569' }}>
               Kami menyambut kunjungan orang tua, calon peserta didik, dan mitra industri pada jam
               pelayanan sekolah di kawasan Wedelan, Bangsri, Jepara.
             </p>
@@ -913,8 +908,8 @@ export default function ProfilPage() {
           <div
             style={{
               display: 'grid',
-              gridTemplateColumns: 'repeat(auto-fit, minmax(310px, 1fr))',
-              gap: '1.75rem',
+              gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 300px), 1fr))',
+              gap: '1.5rem',
               alignItems: 'stretch',
             }}
           >

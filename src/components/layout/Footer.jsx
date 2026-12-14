@@ -11,13 +11,13 @@ export default function Footer() {
     <footer style={{
       background: '#0F254A',
       color: 'rgba(255, 255, 255, 0.82)',
-      padding: 'var(--space-12) var(--space-6) var(--space-6)',
+      padding: 'var(--space-12) clamp(1rem, 4vw, 1.5rem) var(--space-6)',
     }}>
       <div style={{
         maxWidth: 'var(--max-content-width)',
         margin: '0 auto',
         display: 'grid',
-        gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))',
+        gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 220px), 1fr))',
         gap: 'var(--space-8)',
       }}>
         {/* Kolom 1: Info Sekolah */}

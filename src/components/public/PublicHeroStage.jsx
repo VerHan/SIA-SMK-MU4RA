@@ -76,7 +76,7 @@ export default function PublicHeroStage({
         justifyContent: 'center',
         alignItems: 'center',
         position: 'relative',
-        padding: 'clamp(2.5rem, 6vw, 4.5rem) var(--space-6) clamp(3.5rem, 7vw, 5rem)',
+        padding: 'clamp(2rem, 5.5vw, 4.5rem) clamp(1rem, 4vw, 1.5rem) clamp(3.25rem, 6.5vw, 5rem)',
         textAlign: 'center',
         background: 'linear-gradient(180deg, #EFF6FF 0%, #FFFFFF 48%, #F8FAFC 100%)',
         borderBottom: '1px solid #DBEAFE',
@@ -157,11 +157,11 @@ export default function PublicHeroStage({
 
           <h1
             style={{
-              margin: '0 0 1.25rem',
-              fontSize: 'clamp(2.15rem, 5.2vw, 3.85rem)',
+              margin: '0 0 1.1rem',
+              fontSize: 'clamp(1.75rem, 5.2vw, 3.85rem)',
               fontWeight: 800,
-              lineHeight: 1.08,
-              letterSpacing: '-0.035em',
+              lineHeight: 1.14,
+              letterSpacing: '-0.03em',
               color: '#0F172A',
               maxWidth: '780px',
               textWrap: 'balance',
@@ -203,13 +203,14 @@ export default function PublicHeroStage({
           }}
         >
           <div
+            className="pub-hero-cta-row"
             style={{
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
               gap: '12px',
               flexWrap: 'wrap',
-              marginBottom: 'clamp(2rem, 4.5vw, 3rem)',
+              marginBottom: 'clamp(1.75rem, 4.5vw, 3rem)',
             }}
           >
             {primaryCtaLabel && onPrimaryCta && (

@@ -24,36 +24,36 @@ export default function ProgramKeahlianSection({
       style={{
         background: 'linear-gradient(180deg, #EFF6FF 0%, #F8FAFC 45%, #FFFFFF 100%)',
         color: '#0F172A',
-        padding: 'clamp(4.5rem, 7.5vw, 7rem) var(--space-6) clamp(6rem, 11vh, 9rem)',
+        padding: 'clamp(3.25rem, 7.5vw, 7rem) clamp(1rem, 4vw, 1.5rem) clamp(3.5rem, 11vh, 9rem)',
         borderTop: '1px solid #DBEAFE',
         borderBottom: '1px solid #DBEAFE',
       }}
     >
       <div style={{ maxWidth: 'var(--max-content-width)', margin: '0 auto' }}>
         {/* Header Section */}
-        <div style={{ textAlign: 'center', marginBottom: 'clamp(3.5rem, 8vh, 6rem)' }}>
+        <div className="pub-section-header" style={{ marginBottom: 'clamp(2.25rem, 7vh, 5.5rem)' }}>
           <ScrollReveal animation="slide-up" duration={900}>
             <p
               style={{
                 margin: '0 0 0.65rem',
-                fontSize: '0.82rem',
+                fontSize: '0.8rem',
                 fontWeight: 700,
                 color: '#1D4ED8',
                 letterSpacing: '0.06em',
+                textTransform: 'uppercase',
               }}
             >
               Program Keahlian Unggulan
             </p>
             <h2
               style={{
-                margin: '0 auto 0.9rem',
+                margin: '0 auto 0.85rem',
                 maxWidth: '720px',
-                fontSize: 'clamp(1.85rem, 3.8vw, 2.75rem)',
+                fontSize: 'clamp(1.5rem, 3.8vw, 2.75rem)',
                 fontWeight: 800,
-                lineHeight: 1.15,
-                letterSpacing: '-0.03em',
+                lineHeight: 1.2,
+                letterSpacing: '-0.025em',
                 color: '#0F172A',
-                textWrap: 'balance',
               }}
             >
               {titlePrefix} <span style={{ color: '#1D4ED8' }}>{titleAccent}</span>.
@@ -62,7 +62,7 @@ export default function ProgramKeahlianSection({
               style={{
                 margin: '0 auto',
                 maxWidth: '640px',
-                fontSize: '0.98rem',
+                fontSize: 'clamp(0.92rem, 1.8vw, 0.98rem)',
                 lineHeight: 1.65,
                 color: '#475569',
               }}
@@ -83,38 +83,14 @@ export default function ProgramKeahlianSection({
             return (
               <div
                 key={jurusan.id}
-                style={{
-                  minHeight: 'min(76vh, 680px)',
-                  display: 'flex',
-                  alignItems: 'center',
-                  paddingBottom: isLast ? 'clamp(1.5rem, 4vh, 3rem)' : 'clamp(6rem, 16vh, 11rem)',
-                }}
+                className={`jurusan-showcase-row${isLast ? ' is-last' : ''}`}
               >
                 <ScrollReveal animation="slide-up" duration={850} style={{ width: '100%' }}>
                   <article
-                    style={{
-                      width: '100%',
-                      display: 'grid',
-                      gridTemplateColumns: 'repeat(auto-fit, minmax(310px, 1fr))',
-                      alignItems: 'stretch',
-                      background: '#FFFFFF',
-                      borderRadius: '20px',
-                      border: '1px solid #DBEAFE',
-                      overflow: 'hidden',
-                      boxShadow: '0 10px 30px -12px rgba(29, 78, 216, 0.12)',
-                    }}
+                    className={`jurusan-showcase-card${isImageLeft ? ' is-image-left' : ''}`}
                   >
                     {/* Kolom Informasi & Kompetensi */}
-                    <div
-                      style={{
-                        order: isImageLeft ? 2 : 1,
-                        padding: 'clamp(2rem, 4vw, 3rem)',
-                        display: 'flex',
-                        flexDirection: 'column',
-                        justifyContent: 'space-between',
-                        gap: '1.5rem',
-                      }}
-                    >
+                    <div className="jurusan-info-col">
                     <div>
                       {/* Metadata unboxed dengan separator tipis */}
                       <div
@@ -177,7 +153,7 @@ export default function ProgramKeahlianSection({
                         <div
                           style={{
                             display: 'grid',
-                            gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))',
+                            gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 200px), 1fr))',
                             gap: '8px',
                           }}
                         >
@@ -267,26 +243,13 @@ export default function ProgramKeahlianSection({
                     </div>
                   </div>
 
-                  {/* Kolom Foto Praktik — Full-Bleed dengan Scrim Biru Navy Terukur */}
-                  <div
-                    style={{
-                      order: isImageLeft ? 1 : 2,
-                      position: 'relative',
-                      minHeight: 'clamp(340px, 46vh, 480px)',
-                      background: '#EFF6FF',
-                      overflow: 'hidden',
-                    }}
-                  >
+                  {/* Kolom Foto Praktik — Selalu di Atas pada Mobile/Tablet, Zig-Zag pada Desktop */}
+                  <div className="jurusan-media-col">
                     <img
                       src={jurusan.image}
                       alt={`Kegiatan Praktik Siswa ${jurusan.name}`}
                       referrerPolicy="no-referrer"
                       style={{
-                        width: '100%',
-                        height: '100%',
-                        minHeight: 'clamp(340px, 46vh, 480px)',
-                        objectFit: 'cover',
-                        display: 'block',
                         transition: 'transform 500ms cubic-bezier(0.16, 1, 0.3, 1)',
                       }}
                       onMouseEnter={(e) => {

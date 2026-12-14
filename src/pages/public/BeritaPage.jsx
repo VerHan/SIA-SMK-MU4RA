@@ -75,7 +75,7 @@ export default function BeritaPage() {
               INFORMASI & PUBLIKASI
             </span>
             <h1 style={{
-              fontSize: 'clamp(1.85rem, 3.5vw, 2.5rem)',
+              fontSize: 'clamp(1.55rem, 3.5vw, 2.5rem)',
               fontWeight: '900',
               color: '#0F172A',
               letterSpacing: '-0.02em',
@@ -86,7 +86,7 @@ export default function BeritaPage() {
             </h1>
             <p style={{
               color: '#64748B',
-              fontSize: '0.95rem',
+              fontSize: '0.92rem',
               margin: 0,
               maxWidth: '560px',
             }}>
@@ -97,8 +97,9 @@ export default function BeritaPage() {
           {/* Compact Quick Search */}
           <div style={{
             position: 'relative',
+            flex: '1 1 240px',
             width: '100%',
-            maxWidth: '300px',
+            maxWidth: '340px',
           }}>
             <svg
               width="16"
@@ -263,8 +264,8 @@ export default function BeritaPage() {
         {!loading && filteredNews.length > 0 && (
           <div style={{
             display: 'grid',
-            gridTemplateColumns: 'repeat(auto-fill, minmax(320px, 1fr))',
-            gap: 'clamp(1.25rem, 2.5vw, 1.75rem)',
+            gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 280px), 1fr))',
+            gap: 'clamp(1rem, 2.5vw, 1.75rem)',
           }}>
             {filteredNews.map((item, idx) => (
               <ScrollReveal key={item.id} animation="slide-up" delay={idx * 80} duration={1300}>

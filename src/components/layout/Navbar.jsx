@@ -36,11 +36,11 @@ export default function Navbar() {
         style={{
           maxWidth: 'var(--max-content-width)',
           margin: '0 auto',
-          padding: '0 var(--space-6)',
+          padding: '0 clamp(1rem, 3.5vw, 1.5rem)',
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'space-between',
-          gap: '2rem',
+          gap: 'clamp(0.75rem, 2.5vw, 2rem)',
           height: '100%',
         }}
       >
@@ -53,18 +53,20 @@ export default function Navbar() {
             gap: '10px',
             textDecoration: 'none',
             color: '#0F172A',
-            whiteSpace: 'nowrap',
-            flexShrink: 0,
+            minWidth: 0,
+            flexShrink: 1,
           }}
         >
           <SmkLogoEmblem size="sm" surface="light" />
           <span
             style={{
               fontWeight: 700,
-              fontSize: '0.98rem',
+              fontSize: 'clamp(0.84rem, 3.1vw, 0.98rem)',
               letterSpacing: '-0.02em',
               color: '#0F172A',
               whiteSpace: 'nowrap',
+              overflow: 'hidden',
+              textOverflow: 'ellipsis',
             }}
           >
             {SCHOOL_INFO.name}

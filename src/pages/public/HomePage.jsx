@@ -72,12 +72,12 @@ export default function HomePage() {
         <section style={{
           maxWidth: 'var(--max-content-width)',
           margin: '0 auto',
-          padding: 'clamp(5rem, 8vw, 7.5rem) var(--space-6)',
+          padding: 'clamp(3.25rem, 7.5vw, 7rem) clamp(1rem, 4vw, 1.5rem)',
         }}>
           <div style={{
             display: 'grid',
-            gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))',
-            gap: 'clamp(2.5rem, 5vw, 4.5rem)',
+            gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 300px), 1fr))',
+            gap: 'clamp(2rem, 5vw, 4.5rem)',
             alignItems: 'center',
           }}>
             {/* Foto Sekolah (Meluncur dari KIRI) dengan Tampilan Bersih & Elegan */}
@@ -192,12 +192,13 @@ export default function HomePage() {
                 </span>
 
                 <h2 style={{
-                  fontSize: 'clamp(1.85rem, 3.8vw, 2.75rem)',
+                  fontSize: 'clamp(1.5rem, 3.8vw, 2.75rem)',
                   fontWeight: '900',
                   lineHeight: 1.2,
                   letterSpacing: '-0.025em',
-                  margin: '0.5rem 0 1.25rem',
+                  margin: '0.5rem 0 1rem',
                   color: '#0F172A',
+                  textAlign: 'left',
                 }}>
                   Membangun Kompetensi Nyata Berlandaskan <span style={{ color: '#0046FF' }}>Nilai Luhur</span>.
                 </h2>
@@ -276,12 +277,12 @@ export default function HomePage() {
             ======================================================= */}
         <section style={{
           background: '#F1F5F9',
-          padding: 'clamp(5rem, 8vw, 7.5rem) var(--space-6)',
+          padding: 'clamp(3.25rem, 7.5vw, 7rem) clamp(1rem, 4vw, 1.5rem)',
           borderTop: '1px solid #E2E8F0',
           borderBottom: '1px solid #E2E8F0',
         }}>
           <div style={{ maxWidth: 'var(--max-content-width)', margin: '0 auto' }}>
-            <div style={{ textAlign: 'center', marginBottom: 'clamp(3rem, 5vw, 4.5rem)' }}>
+            <div className="pub-section-header" style={{ marginBottom: 'clamp(2rem, 5vw, 4rem)' }}>
               <ScrollReveal animation="slide-up" duration={1400}>
                 <span className="section-overline">
                   TATA RUANG & FASILITAS
@@ -342,8 +343,8 @@ export default function HomePage() {
                 {/* Grid Denah Blok Ruangan — Clean SVG Cards */}
                 <div style={{
                   display: 'grid',
-                  gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))',
-                  gap: '1.25rem',
+                  gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 230px), 1fr))',
+                  gap: '1.1rem',
                 }}>
                   {[
                     {
@@ -517,12 +518,12 @@ export default function HomePage() {
         <section style={{
           maxWidth: 'var(--max-content-width)',
           margin: '0 auto',
-          padding: 'clamp(5rem, 8vw, 7.5rem) var(--space-6)',
+          padding: 'clamp(3.25rem, 7.5vw, 7rem) clamp(1rem, 4vw, 1.5rem)',
         }}>
           <div style={{
             display: 'grid',
-            gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))',
-            gap: 'var(--space-8)',
+            gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 300px), 1fr))',
+            gap: 'clamp(1.25rem, 3vw, 2rem)',
             alignItems: 'stretch',
           }}>
             {/* Visi Sekolah (Slide Kiri) */}
@@ -663,11 +664,11 @@ export default function HomePage() {
             ======================================================= */}
         <section style={{
           background: '#F8FAFC',
-          padding: 'clamp(5rem, 7vw, 7rem) var(--space-6)',
+          padding: 'clamp(3.25rem, 7vw, 7rem) clamp(1rem, 4vw, 1.5rem)',
           borderBottom: '1px solid #E2E8F0',
         }}>
           <div style={{ maxWidth: 'var(--max-content-width)', margin: '0 auto' }}>
-            <div style={{ textAlign: 'center', marginBottom: 'clamp(3rem, 5vw, 4.5rem)' }}>
+            <div className="pub-section-header" style={{ marginBottom: 'clamp(2rem, 5vw, 4rem)' }}>
               <ScrollReveal animation="slide-up" duration={1400}>
                 <span className="section-overline">
                   INDIKATOR KREDIBILITAS
@@ -684,8 +685,8 @@ export default function HomePage() {
             {/* Grid 4 Kartu Statistik — Clean, High-Contrast Cards */}
             <div style={{
               display: 'grid',
-              gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))',
-              gap: '1.5rem',
+              gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 240px), 1fr))',
+              gap: '1.25rem',
               alignItems: 'stretch',
             }}>
               {[
@@ -829,15 +830,15 @@ export default function HomePage() {
             ======================================================= */}
         <section style={{
           background: '#FFFFFF',
-          padding: 'clamp(5rem, 7vw, 7rem) var(--space-6)',
+          padding: 'clamp(3.25rem, 7vw, 7rem) clamp(1rem, 4vw, 1.5rem)',
           borderTop: '1px solid #E2E8F0',
           borderBottom: '1px solid #E2E8F0',
         }}>
           <div style={{ maxWidth: 'var(--max-content-width)', margin: '0 auto' }}>
             <div style={{
               display: 'grid',
-              gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))',
-              gap: 'clamp(2rem, 4.5vw, 3.75rem)',
+              gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 280px), 1fr))',
+              gap: 'clamp(1.75rem, 4.5vw, 3.75rem)',
               alignItems: 'center',
               textAlign: 'left',
             }}>
@@ -887,9 +888,9 @@ export default function HomePage() {
             <ScrollReveal animation="slide-up" delay={120} duration={1400}>
               <div style={{
                 display: 'grid',
-                gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))',
+                gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 260px), 1fr))',
                 gap: '1rem',
-                marginTop: 'clamp(2.5rem, 4vw, 3.5rem)',
+                marginTop: 'clamp(2rem, 4vw, 3.25rem)',
               }}>
                 {[
                   {
@@ -1035,11 +1036,11 @@ export default function HomePage() {
             ======================================================= */}
         <section style={{
           background: 'linear-gradient(180deg, #F8FAFC 0%, #EFF6FF 100%)',
-          padding: 'clamp(5rem, 8vw, 7.5rem) var(--space-6)',
+          padding: 'clamp(3.25rem, 7.5vw, 7rem) clamp(1rem, 4vw, 1.5rem)',
           borderBottom: '1px solid #E2E8F0',
         }}>
           <div style={{ maxWidth: 'var(--max-content-width)', margin: '0 auto' }}>
-            <div style={{ textAlign: 'center', marginBottom: 'clamp(3rem, 5vw, 4.5rem)' }}>
+            <div className="pub-section-header" style={{ marginBottom: 'clamp(2rem, 5vw, 4rem)' }}>
               <ScrollReveal animation="slide-up">
                 <div style={{
                   display: 'inline-flex',
@@ -1054,15 +1055,16 @@ export default function HomePage() {
                   <span style={{ fontSize: '12px', fontWeight: '800', color: '#0046FF' }}>TESTIMONI RESMI ALUMNI</span>
                 </div>
                 <h2 style={{
-                  fontSize: 'clamp(2rem, 4vw, 2.8rem)',
+                  fontSize: 'clamp(1.5rem, 3.8vw, 2.75rem)',
                   fontWeight: '900',
                   color: '#0F172A',
-                  letterSpacing: '-0.02em',
+                  letterSpacing: '-0.025em',
+                  lineHeight: 1.2,
                   marginBottom: 'var(--space-3)',
                 }}>
                   Mencetak Generasi Siap Kerja & Berdaya Saing
                 </h2>
-                <p style={{ color: '#64748B', maxWidth: '620px', margin: '0 auto', fontSize: 'var(--font-size-base)', lineHeight: 1.7 }}>
+                <p style={{ color: '#64748B', maxWidth: '620px', margin: '0 auto', fontSize: 'clamp(0.92rem, 1.8vw, 1rem)', lineHeight: 1.7 }}>
                   Simak pengalaman nyata para alumni yang telah membuktikan kualitas pembelajaran aplikatif berstandar industri di SMK MU4RA.
                 </p>
               </ScrollReveal>
@@ -1071,8 +1073,8 @@ export default function HomePage() {
             {/* Grid 3 Human Testimonial Cards */}
             <div style={{
               display: 'grid',
-              gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))',
-              gap: 'var(--space-6)',
+              gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 290px), 1fr))',
+              gap: '1.25rem',
             }}>
               {[
                 {
@@ -1196,7 +1198,7 @@ export default function HomePage() {
         <section style={{
           maxWidth: 'var(--max-content-width)',
           margin: '0 auto',
-          padding: 'clamp(4.5rem, 7vw, 6.5rem) var(--space-6)',
+          padding: 'clamp(3.25rem, 7vw, 6.5rem) clamp(1rem, 4vw, 1.5rem)',
         }}>
           <div style={{
             display: 'flex',
@@ -1207,16 +1209,17 @@ export default function HomePage() {
             gap: 'var(--space-4)',
           }}>
             <ScrollReveal animation="slide-left" duration={1300}>
-              <div>
+              <div style={{ textAlign: 'left' }}>
                 <span className="section-overline">
                   KABAR & AGENDA RESMI
                 </span>
                 <h2 style={{
-                  fontSize: 'clamp(1.75rem, 3.5vw, 2.4rem)',
+                  fontSize: 'clamp(1.5rem, 3.5vw, 2.4rem)',
                   fontWeight: '900',
                   margin: 'var(--space-1) 0 var(--space-2)',
                   color: '#0F172A',
                   letterSpacing: '-0.02em',
+                  lineHeight: 1.2,
                 }}>
                   Berita & Agenda Terkini
                 </h2>
@@ -1244,8 +1247,8 @@ export default function HomePage() {
           {/* Fixed Card Layout Grid with Photography */}
           <div style={{
             display: 'grid',
-            gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))',
-            gap: 'var(--space-6)',
+            gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 290px), 1fr))',
+            gap: '1.25rem',
           }}>
             {news.map((item, idx) => (
               <ScrollReveal key={item.id} animation="slide-up" delay={idx * 140} duration={1350}>
@@ -1399,19 +1402,19 @@ export default function HomePage() {
         <section style={{
           maxWidth: 'var(--max-content-width)',
           margin: '0 auto',
-          padding: '0 var(--space-6) var(--space-16)',
+          padding: '0 clamp(1rem, 4vw, 1.5rem) var(--space-16)',
         }}>
           <ScrollReveal animation="slide-up" duration={1350}>
             <div style={{
               background: '#FFFFFF',
-              borderRadius: '24px',
-              padding: 'clamp(2rem, 5vw, 3.5rem)',
+              borderRadius: '20px',
+              padding: 'clamp(1.5rem, 5vw, 3.5rem)',
               border: '1px solid #CBD5E1',
               borderTop: '4px solid #1D4ED8',
               boxShadow: '0 16px 40px -16px rgba(15, 37, 74, 0.1)',
               display: 'grid',
-              gridTemplateColumns: 'repeat(auto-fit, minmax(290px, 1fr))',
-              gap: 'clamp(2rem, 4vw, 3.5rem)',
+              gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 280px), 1fr))',
+              gap: 'clamp(1.75rem, 4vw, 3.5rem)',
               alignItems: 'center',
             }}>
               <div style={{ textAlign: 'left' }}>
@@ -1420,11 +1423,11 @@ export default function HomePage() {
                 </span>
 
                 <h2 style={{
-                  fontSize: 'clamp(1.75rem, 3.6vw, 2.5rem)',
+                  fontSize: 'clamp(1.5rem, 3.6vw, 2.5rem)',
                   fontWeight: '900',
                   margin: '0.35rem 0 0.85rem',
                   letterSpacing: '-0.025em',
-                  lineHeight: 1.18,
+                  lineHeight: 1.2,
                   color: '#0F254A',
                 }}>
                   Siap Menjadi Bagian dari SMK MU4RA?

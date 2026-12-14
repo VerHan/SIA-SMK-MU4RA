@@ -220,6 +220,7 @@ export default function PPDBPage() {
   const [config, setConfig] = useState(null);
   const [loadingConfig, setLoadingConfig] = useState(true);
   const [currentStep, setCurrentStep] = useState(1);
+  const [stepDirection, setStepDirection] = useState('next');
   const [form, setForm] = useState(INITIAL_FORM);
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
@@ -330,12 +331,14 @@ export default function PPDBPage() {
       return;
     }
     setErrorMsg('');
+    setStepDirection('next');
     setCurrentStep((prev) => Math.min(WIZARD_STEPS.length, prev + 1));
     scrollToWizardTop();
   };
 
   const handlePrevStep = () => {
     setErrorMsg('');
+    setStepDirection('prev');
     setCurrentStep((prev) => Math.max(1, prev - 1));
     scrollToWizardTop();
   };
@@ -344,6 +347,7 @@ export default function PPDBPage() {
     if (targetStep === currentStep) return;
     if (targetStep < currentStep) {
       setErrorMsg('');
+      setStepDirection('prev');
       setCurrentStep(targetStep);
       scrollToWizardTop();
       return;
@@ -357,6 +361,7 @@ export default function PPDBPage() {
       }
     }
     setErrorMsg('');
+    setStepDirection('next');
     setCurrentStep(targetStep);
     scrollToWizardTop();
   };
@@ -743,23 +748,23 @@ export default function PPDBPage() {
             maxWidth: '960px',
             margin: '0 auto',
             display: 'grid',
-            gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))',
+            gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 270px), 1fr))',
             gap: 'clamp(1.5rem, 4vw, 3rem)',
             alignItems: 'center',
           }}
         >
-          <div>
+          <div style={{ textAlign: 'left' }}>
             <div style={stepOverlineStyle}>
               PPDB Tahun Ajaran {config?.ppdbYear || '2026/2027'}
             </div>
             <h1
               style={{
-                margin: '0 0 12px',
-                fontSize: 'clamp(1.75rem, 3.6vw, 2.45rem)',
+                margin: '0 0 10px',
+                fontSize: 'clamp(1.5rem, 3.6vw, 2.45rem)',
                 fontWeight: 800,
                 color: '#0F254A',
-                letterSpacing: '-0.03em',
-                lineHeight: 1.18,
+                letterSpacing: '-0.025em',
+                lineHeight: 1.2,
               }}
             >
               Langkah Awal Menuju Masa Depanmu di SMK Muhammadiyah 04 Bangsri
@@ -767,9 +772,9 @@ export default function PPDBPage() {
             <p
               style={{
                 margin: 0,
-                fontSize: '0.98rem',
+                fontSize: 'clamp(0.92rem, 1.8vw, 0.98rem)',
                 color: '#475569',
-                lineHeight: 1.7,
+                lineHeight: 1.65,
                 maxWidth: '500px',
               }}
             >
@@ -781,12 +786,7 @@ export default function PPDBPage() {
             <img
               src={ppdbFormIllustration}
               alt="Ilustrasi siswa mengisi formulir pendaftaran online"
-              style={{
-                width: '100%',
-                maxWidth: '340px',
-                borderRadius: '14px',
-                objectFit: 'contain',
-              }}
+              className="ppdb-hero-art"
             />
           </div>
         </div>
@@ -849,73 +849,32 @@ export default function PPDBPage() {
           </div>
         ) : (
           <div>
-            {/* Clean Step Progress Bar */}
+            {/* Clean Animated Accordion Stepper (Expands active step in full on mobile) */}
             <div style={{ marginBottom: '20px' }}>
-              <div
-                style={{
-                  display: 'grid',
-                  gridTemplateColumns: 'repeat(4, minmax(0, 1fr))',
-                  gap: '8px',
-                  marginBottom: '10px',
-                }}
-              >
+              <div className="ppdb-stepper-row" role="tablist" aria-label="Tahapan Pendaftaran PPDB">
                 {WIZARD_STEPS.map((step) => {
                   const isActive = step.num === currentStep;
                   const isCompleted = step.num < currentStep;
+                  const pillClasses = [
+                    'ppdb-step-pill',
+                    isActive ? 'is-active' : '',
+                    isCompleted ? 'is-completed' : '',
+                  ]
+                    .filter(Boolean)
+                    .join(' ');
                   return (
                     <button
                       key={step.num}
                       type="button"
                       onClick={() => handleJumpToStep(step.num)}
                       aria-current={isActive ? 'step' : undefined}
-                      style={{
-                        display: 'flex',
-                        alignItems: 'center',
-                        gap: '8px',
-                        padding: '8px 10px',
-                        borderRadius: '10px',
-                        border: isActive
-                          ? '1.5px solid #1D4ED8'
-                          : isCompleted
-                          ? '1px solid #BFDBFE'
-                          : '1px solid #E2E8F0',
-                        background: isActive
-                          ? '#EFF6FF'
-                          : isCompleted
-                          ? '#FFFFFF'
-                          : '#FFFFFF',
-                        cursor: 'pointer',
-                        textAlign: 'left',
-                      }}
+                      aria-label={`Langkah ${step.num}: ${step.shortLabel}`}
+                      className={pillClasses}
                     >
-                      <span
-                        style={{
-                          width: '24px',
-                          height: '24px',
-                          borderRadius: '999px',
-                          flexShrink: 0,
-                          display: 'inline-flex',
-                          alignItems: 'center',
-                          justifyContent: 'center',
-                          fontSize: '0.78rem',
-                          fontWeight: 800,
-                          fontVariantNumeric: 'tabular-nums',
-                          background: isActive || isCompleted ? '#1D4ED8' : '#F1F5F9',
-                          color: isActive || isCompleted ? '#FFFFFF' : '#64748B',
-                        }}
-                      >
+                      <span className="ppdb-step-badge">
                         {isCompleted ? <CheckIcon /> : step.num}
                       </span>
-                      <span
-                        style={{
-                          fontSize: '0.82rem',
-                          fontWeight: isActive ? 800 : 600,
-                          color: isActive ? '#1D4ED8' : isCompleted ? '#0F254A' : '#64748B',
-                          whiteSpace: 'nowrap',
-                          overflow: 'hidden',
-                          textOverflow: 'ellipsis',
-                        }}
-                      >
+                      <span className="ppdb-step-label">
                         {step.shortLabel}
                       </span>
                     </button>
@@ -989,12 +948,12 @@ export default function PPDBPage() {
                 <p style={stepDescStyle}>{activeStepMeta.description}</p>
               </div>
 
-              {/* Spacious Step Body */}
+              {/* Spacious Step Body with Smooth Directional Slide Animation */}
               <div
                 key={currentStep}
+                className={stepDirection === 'prev' ? 'ppdb-step-enter-prev' : 'ppdb-step-enter-next'}
                 style={{
                   padding: 'clamp(1.5rem, 4vw, 2.5rem)',
-                  animation: 'fadeIn 200ms ease',
                 }}
               >
                 {/* Friendly Validation / Error Banner */}
@@ -1027,8 +986,8 @@ export default function PPDBPage() {
                       <div
                         style={{
                           display: 'grid',
-                          gridTemplateColumns: 'repeat(auto-fit, minmax(250px, 1fr))',
-                          gap: '14px',
+                          gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 240px), 1fr))',
+                          gap: '12px',
                           marginTop: '10px',
                         }}
                       >
@@ -1430,27 +1389,17 @@ export default function PPDBPage() {
                   </div>
                 )}
 
-                {/* ── WIZARD NAVIGATION FOOTER ── */}
-                <div
-                  style={{
-                    marginTop: '32px',
-                    paddingTop: '22px',
-                    borderTop: '1px solid #E2E8F0',
-                    display: 'flex',
-                    justifyContent: currentStep === 1 ? 'flex-end' : 'space-between',
-                    alignItems: 'center',
-                    flexWrap: 'wrap',
-                    gap: '12px',
-                  }}
-                >
+                {/* ── WIZARD NAVIGATION FOOTER (ALWAYS SIDE-BY-SIDE ON MOBILE & DESKTOP) ── */}
+                <div className={`ppdb-wizard-footer${currentStep === 1 ? ' is-single' : ''}`}>
                   {currentStep > 1 && (
                     <button
                       type="button"
                       onClick={handlePrevStep}
-                      style={secondaryBtnStyle}
+                      className="ppdb-btn-back"
+                      style={{ ...secondaryBtnStyle, padding: undefined }}
                     >
                       <ArrowLeftIcon />
-                      Kembali
+                      <span>Kembali</span>
                     </button>
                   )}
 
@@ -1458,26 +1407,37 @@ export default function PPDBPage() {
                     <button
                       type="button"
                       onClick={handleNextStep}
-                      style={primaryBtnStyle}
+                      className="ppdb-btn-next"
+                      style={{ ...primaryBtnStyle, padding: undefined }}
                     >
-                      {currentStep === 1 && 'Lanjut ke Data Diri'}
-                      {currentStep === 2 && 'Lanjut ke Kontak & Alamat'}
-                      {currentStep === 3 && 'Lanjut ke Cek Data'}
+                      <span className="ppdb-label-desktop">
+                        {currentStep === 1 && 'Lanjut ke Data Diri'}
+                        {currentStep === 2 && 'Lanjut ke Kontak & Alamat'}
+                        {currentStep === 3 && 'Lanjut ke Cek Data'}
+                      </span>
+                      <span className="ppdb-label-mobile">Selanjutnya</span>
                       <ArrowRightIcon />
                     </button>
                   ) : (
                     <button
                       type="submit"
                       disabled={submitting}
+                      className="ppdb-btn-next"
                       style={{
                         ...primaryBtnStyle,
+                        padding: undefined,
                         background: submitting ? '#93C5FD' : '#1D4ED8',
                         cursor: submitting ? 'wait' : 'pointer',
                       }}
                     >
-                      {submitting
-                        ? 'Menyimpan Data & Menyiapkan Berkas PDF...'
-                        : 'Daftar Sekarang & Unduh Berkas'}
+                      <span className="ppdb-label-desktop">
+                        {submitting
+                          ? 'Menyimpan Data & Menyiapkan Berkas PDF...'
+                          : 'Daftar Sekarang & Unduh Berkas'}
+                      </span>
+                      <span className="ppdb-label-mobile">
+                        {submitting ? 'Menyimpan...' : 'Daftar & Unduh'}
+                      </span>
                     </button>
                   )}
                 </div>

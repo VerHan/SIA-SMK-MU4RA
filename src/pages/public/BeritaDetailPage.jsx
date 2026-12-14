@@ -89,15 +89,15 @@ export default function BeritaDetailPage() {
   }
 
   return (
-    <div style={{ background: '#F8FAFC', minHeight: '100vh', padding: 'var(--space-8) var(--space-6) var(--space-16)' }}>
+    <div style={{ background: '#F8FAFC', minHeight: '100vh', padding: 'var(--space-6) clamp(1rem, 4vw, 1.5rem) var(--space-14)' }}>
       <article style={{
         maxWidth: '820px',
         margin: '0 auto',
         background: '#FFFFFF',
-        borderRadius: '24px',
+        borderRadius: '20px',
         border: '1px solid #E2E8F0',
         boxShadow: '0 10px 30px -10px rgba(0, 0, 0, 0.06)',
-        padding: 'clamp(1.5rem, 4vw, 3rem)',
+        padding: 'clamp(1.25rem, 4vw, 3rem)',
       }}>
 
         {/* Breadcrumb Navigation */}
@@ -107,7 +107,7 @@ export default function BeritaDetailPage() {
           gap: '8px',
           fontSize: '13px',
           color: '#64748B',
-          marginBottom: 'var(--space-6)',
+          marginBottom: 'var(--space-5)',
           flexWrap: 'wrap',
         }}>
           <Link to="/" style={{ color: '#64748B', textDecoration: 'none' }}>Beranda</Link>
@@ -132,7 +132,7 @@ export default function BeritaDetailPage() {
             fontWeight: '700',
             color: '#334155',
             cursor: 'pointer',
-            marginBottom: 'var(--space-6)',
+            marginBottom: 'var(--space-5)',
             transition: 'all 0.2s ease',
           }}
           onMouseEnter={(e) => {
@@ -167,12 +167,13 @@ export default function BeritaDetailPage() {
 
         {/* Article Headline */}
         <h1 style={{
-          fontSize: 'clamp(1.75rem, 3.5vw, 2.5rem)',
+          fontSize: 'clamp(1.45rem, 3.6vw, 2.35rem)',
           fontWeight: '900',
-          lineHeight: 1.25,
+          lineHeight: 1.24,
           color: '#0F172A',
           letterSpacing: '-0.02em',
           marginBottom: 'var(--space-5)',
+          textAlign: 'left',
         }}>
           {article.title}
         </h1>
