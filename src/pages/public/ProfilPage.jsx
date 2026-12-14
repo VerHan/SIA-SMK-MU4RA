@@ -1,455 +1,546 @@
 /* ============================================================
-   ProfilPage.jsx — Laman Profil Resmi SMK Muhammadiyah 04 Bangsri
-   Konsep: Intro Film/Gemini Glow -> Scroll Reveal Foto Sekolah -> Denah -> Visi Misi -> 4 Jurusan Zig-Zag
+   ProfilPage.jsx — Halaman Profil Resmi SMK Muhammadiyah 04 Bangsri
+   Struktur terfokus & bersih:
+   1. Sambutan Selamat Datang (transisi fade sederhana, tanpa animasi logo)
+   2. Identitas Sekolah & Foto Gedung Kampus
+   3. Visi & Misi Sekolah
+   4. Fasilitas & Ruang Praktik
+   5. Tenaga Pendidik & Foto Duta Guru (Ajakan Bergabung)
+   6. Lokasi Kampus di Google Maps Interaktif
    ============================================================ */
 
 import { useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { SCHOOL_INFO, JURUSAN_LIST } from '../../config/constants';
-import Card from '../../components/ui/Card';
-import Button from '../../components/ui/Button';
+import { SCHOOL_INFO } from '../../config/constants';
 import ScrollReveal from '../../components/shared/ScrollReveal';
-import PublicHeroStage from '../../components/public/PublicHeroStage';
-import ProgramKeahlianSection from '../../components/public/ProgramKeahlianSection';
+import SchoolLocationMap, { SCHOOL_GMAPS_URL } from '../../components/public/SchoolLocationMap';
+import guruDutaImg from '../../assets/images/guru_duta_smk_1797227622148.jpg';
+
+const SCHOOL_IDENTITY_ROWS = [
+  { label: 'Nama Sekolah', value: SCHOOL_INFO.name },
+  { label: 'Nama Singkat', value: SCHOOL_INFO.shortName },
+  { label: 'Akreditasi', value: 'A (Unggul) · BAN-SM Nasional' },
+  { label: 'Tahun Berdiri', value: '1997' },
+  { label: 'Program Keahlian', value: 'TKR · TSM · TITL · DKV' },
+  { label: 'Alamat Kampus', value: SCHOOL_INFO.address },
+  { label: 'Telepon', value: SCHOOL_INFO.phone },
+  { label: 'Email Resmi', value: SCHOOL_INFO.email },
+];
+
+const CAMPUS_FACILITIES = [
+  {
+    code: 'Blok A',
+    name: 'Gedung Rektorat & Tata Usaha',
+    desc: 'Ruang kepala sekolah, ruang guru, layanan administrasi, dan pusat informasi tamu.',
+    icon: (
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M3 21h18M5 21V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16M9 8h1M14 8h1M9 12h1M14 12h1M9 16h1M14 16h1" />
+      </svg>
+    ),
+  },
+  {
+    code: 'Blok B',
+    name: 'Bengkel Otomotif TKR',
+    desc: 'Bengkel praktik mobil standar industri, car lift, perbaikan transmisi, dan mesin injeksi.',
+    icon: (
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M19 17h2c.6 0 1-.4 1-1v-3c0-.9-.7-1.7-1.5-1.9C18.7 10.6 16 10 16 10s-1.3-1.4-2.2-2.3c-.5-.4-1.1-.7-1.8-.7H5c-.6 0-1.1.4-1.4.9l-1.4 2.9C2.1 11 2 11.5 2 12v4c0 .6.4 1 1 1h2" />
+        <circle cx="7" cy="17" r="2" />
+        <path d="M9 17h6" />
+        <circle cx="17" cy="17" r="2" />
+      </svg>
+    ),
+  },
+  {
+    code: 'Blok C',
+    name: 'Bengkel Sepeda Motor TSM',
+    desc: 'Simulator injeksi PGM-FI, bike lift, tune-up berkala, dan overhaul mesin roda dua.',
+    icon: (
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z" />
+      </svg>
+    ),
+  },
+  {
+    code: 'Blok D',
+    name: 'Lab Kelistrikan TITL',
+    desc: 'Papan instalasi penerangan, perakitan panel daya 3 fasa, dan sistem otomasi PLC.',
+    icon: (
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+        <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2" />
+      </svg>
+    ),
+  },
+  {
+    code: 'Blok E',
+    name: 'Studio Kreatif & Lab DKV',
+    desc: 'Lab komputer desain grafis, ruang produksi video, fotografi studio, dan multimedia.',
+    icon: (
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+        <rect x="2" y="3" width="20" height="14" rx="2" ry="2" />
+        <line x1="8" y1="21" x2="16" y2="21" />
+        <line x1="12" y1="17" x2="12" y2="21" />
+      </svg>
+    ),
+  },
+  {
+    code: 'Blok F',
+    name: 'Mushola Baiturrahman',
+    desc: 'Pusat pembinaan ibadah sholat berjamaah dan kegiatan keislaman warga sekolah.',
+    icon: (
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z" />
+      </svg>
+    ),
+  },
+  {
+    code: 'Blok G',
+    name: 'Perpustakaan & Ruang Teori',
+    desc: 'Ruang kelas kondusif dengan proyektor interaktif dan koleksi literasi kejuruan.',
+    icon: (
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20" />
+        <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z" />
+      </svg>
+    ),
+  },
+  {
+    code: 'Blok H',
+    name: 'Lapangan Serbaguna',
+    desc: 'Area upacara bendera, pembinaan kedisiplinan, dan kegiatan olahraga siswa.',
+    icon: (
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+        <circle cx="12" cy="12" r="10" />
+        <path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20" />
+        <path d="M2 12h20" />
+      </svg>
+    ),
+  },
+];
+
+const FACULTY_GROUPS = [
+  {
+    num: '01',
+    title: 'Guru Produktif Kejuruan',
+    desc: 'Instruktur praktik TKR, TSM, TITL, dan DKV berpengalaman industri dan bersertifikasi asesor kompetensi BNSP.',
+  },
+  {
+    num: '02',
+    title: 'Guru Al-Islam & Kemuhammadiyahan',
+    desc: 'Membimbing pembiasaan ibadah, akhlakul karimah, serta etika kerja profesional sesuai nilai Muhammadiyah.',
+  },
+  {
+    num: '03',
+    title: 'Guru Normatif & Adaptif',
+    desc: 'Pengampu sains terapan, matematika teknik, bahasa, dan literasi digital untuk mendukung kesiapan karir.',
+  },
+  {
+    num: '04',
+    title: 'Bimbingan Konseling & BKK',
+    desc: 'Pendampingan karakter siswa, penyaluran magang PKL, dan fasilitasi rekrutmen kerja lulusan ke mitra industri.',
+  },
+];
 
 export default function ProfilPage() {
   const navigate = useNavigate();
-  const contentStartRef = useRef(null);
+  const identityRef = useRef(null);
+  const locationRef = useRef(null);
 
-  const scrollToContent = () => {
-    contentStartRef.current?.scrollIntoView({ behavior: 'smooth' });
+  const scrollToRef = (ref) => {
+    ref.current?.scrollIntoView({ behavior: 'smooth' });
   };
 
   return (
     <div style={{ background: '#F8FAFC', color: '#0F172A', overflowX: 'hidden' }}>
+      {/* =======================================================
+          1. SAMBUTAN SELAMAT DATANG (TRANSISI SEDERHANA, TANPA ANIMASI LOGO)
+          ======================================================= */}
+      <section
+        className="profil-welcome-enter"
+        style={{
+          background: 'linear-gradient(180deg, #EFF6FF 0%, #FFFFFF 100%)',
+          borderBottom: '1px solid #DBEAFE',
+          padding: 'clamp(4rem, 8vw, 6.25rem) var(--space-6)',
+        }}
+      >
+        <div
+          style={{
+            maxWidth: '900px',
+            margin: '0 auto',
+            textAlign: 'center',
+          }}
+        >
+          <p
+            style={{
+              margin: '0 0 0.85rem',
+              fontSize: '0.85rem',
+              fontWeight: 700,
+              color: '#1D4ED8',
+              letterSpacing: '0.04em',
+            }}
+          >
+            Profil Sekolah · Wedelan, Bangsri, Jepara
+          </p>
+
+          <h1
+            style={{
+              margin: '0 auto 1.25rem',
+              maxWidth: '780px',
+              fontSize: 'clamp(2.1rem, 4.8vw, 3.5rem)',
+              fontWeight: 800,
+              lineHeight: 1.1,
+              letterSpacing: '-0.03em',
+              color: '#0F172A',
+              textWrap: 'balance',
+            }}
+          >
+            Selamat Datang di{' '}
+            <span style={{ color: '#1D4ED8' }}>{SCHOOL_INFO.name}</span>
+          </h1>
+
+          <p
+            style={{
+              margin: '0 auto 2rem',
+              maxWidth: '640px',
+              fontSize: 'clamp(0.98rem, 1.8vw, 1.1rem)',
+              lineHeight: 1.7,
+              color: '#475569',
+            }}
+          >
+            Mengenal lebih dekat identitas lembaga, visi dan misi pendidikan, kelengkapan fasilitas
+            praktik, tim pendidik profesional, serta lokasi kampus kami di kawasan utara Jepara.
+          </p>
+
+          <div
+            style={{
+              display: 'flex',
+              justifyContent: 'center',
+              alignItems: 'center',
+              gap: '12px',
+              flexWrap: 'wrap',
+            }}
+          >
+            <button
+              type="button"
+              onClick={() => scrollToRef(identityRef)}
+              className="hero-cta-primary"
+            >
+              Lihat Identitas Sekolah
+            </button>
+            <button
+              type="button"
+              onClick={() => scrollToRef(locationRef)}
+              className="hero-cta-secondary"
+            >
+              Lihat Lokasi Kampus
+            </button>
+          </div>
+        </div>
+      </section>
 
       {/* =======================================================
-          1. HERO PROFIL — LOGO RESMI SMK DULU, LALU SLOGAN
+          2. IDENTITAS SEKOLAH & FOTO GEDUNG KAMPUS
           ======================================================= */}
-      <PublicHeroStage
-        kicker="Profil Resmi · SMK Muhammadiyah 04 Bangsri"
-        sloganPrefix="Membangun"
-        sloganAccent="Kompetensi Nyata"
-        sloganSuffix="Berlandaskan Nilai Luhur."
-        description="Sekolah menengah kejuruan pusat keunggulan di kawasan utara Jepara yang membentuk lulusan berakhlak mulia, terampil teknologi industri, dan siap berkarya."
-        primaryCtaLabel="Baca Profil Lengkap"
-        onPrimaryCta={scrollToContent}
-        secondaryCtaLabel="Lihat Program Keahlian"
-        onSecondaryCta={() => navigate('/kejuruan')}
-        facts={[
-          'Wedelan, Bangsri, Jepara',
-          'Akreditasi A BAN-SM',
-          '4 Program Keahlian',
-          'Berdiri 1997',
-        ]}
-        onScrollHintClick={scrollToContent}
-      />
-
-      {/* Main Content Wrapper (White & Slate Theme for Clarity) */}
-      <div ref={contentStartRef} style={{ background: '#F8FAFC', color: '#0F172A', position: 'relative' }}>
-
-        {/* =======================================================
-            2. SECTION PROFIL & GAMBAR SEKOLAH (SCROLL REVEAL)
-            ======================================================= */}
-        <section style={{
+      <section
+        ref={identityRef}
+        style={{
           maxWidth: 'var(--max-content-width)',
           margin: '0 auto',
-          padding: 'clamp(4.5rem, 7vw, 7rem) var(--space-6)',
-        }}>
-          <div style={{
+          padding: 'clamp(4rem, 7vw, 6rem) var(--space-6)',
+        }}
+      >
+        <div
+          style={{
             display: 'grid',
             gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))',
-            gap: 'clamp(2.5rem, 5vw, 4.5rem)',
-            alignItems: 'center',
-          }}>
-            {/* Foto Sekolah (Meluncur dari KIRI) dengan Human Proof Badges */}
-            <ScrollReveal animation="slide-left" duration={1000}>
-              <div
-                className="card-interactive"
+            gap: 'clamp(2rem, 4.5vw, 3.5rem)',
+            alignItems: 'stretch',
+          }}
+        >
+          {/* Foto Kampus */}
+          <ScrollReveal animation="slide-up" duration={700}>
+            <div
+              style={{
+                position: 'relative',
+                height: '100%',
+                minHeight: '380px',
+                borderRadius: '18px',
+                overflow: 'hidden',
+                border: '1px solid #DBEAFE',
+                background: '#EFF6FF',
+              }}
+            >
+              <img
+                src="/images/gedung_sekolah.jpg"
+                alt="Gedung Kampus SMK Muhammadiyah 04 Bangsri"
+                referrerPolicy="no-referrer"
                 style={{
-                  position: 'relative',
-                  borderRadius: 'var(--radius-2xl)',
-                  overflow: 'hidden',
-                  boxShadow: '0 25px 50px -12px rgba(15, 23, 42, 0.18)',
-                  border: '4px solid white',
+                  width: '100%',
+                  height: '100%',
+                  minHeight: '380px',
+                  objectFit: 'cover',
+                  display: 'block',
+                }}
+              />
+              <div
+                style={{
+                  position: 'absolute',
+                  inset: 'auto 0 0 0',
+                  padding: '3rem 1.5rem 1.35rem',
+                  background:
+                    'linear-gradient(180deg, rgba(15, 37, 74, 0) 0%, rgba(15, 37, 74, 0.88) 100%)',
+                  color: '#FFFFFF',
                 }}
               >
-                {/* Floating Social Proof: Avatar Stack (Top-Left) */}
-                <div className="floating-pill" style={{
-                  position: 'absolute',
-                  top: '1.25rem',
-                  left: '1.25rem',
-                  zIndex: 4,
-                }}>
-                  <div className="badge-trust">
-                    <div className="avatar-stack">
-                      <div className="avatar-stack-item">👨‍🎓</div>
-                      <div className="avatar-stack-item">👩‍🎓</div>
-                      <div className="avatar-stack-item">🧑‍🎓</div>
-                    </div>
-                    <div style={{ marginLeft: '4px', textAlign: 'left', lineHeight: 1.15 }}>
-                      <div style={{ fontSize: '12px', fontWeight: '800', color: '#0F172A' }}>1.200+ Siswa</div>
-                      <div style={{ fontSize: '10px', color: '#0046FF', fontWeight: '700' }}>94% Bekerja</div>
-                    </div>
-                  </div>
+                <div style={{ fontSize: '0.78rem', fontWeight: 600, color: '#BFDBFE' }}>
+                  Kampus Pusat Keunggulan · Est. 1997
                 </div>
-
-                {/* Floating Trust Badge: Akreditasi A (Top-Right) */}
-                <div className="floating-pill-reverse" style={{
-                  position: 'absolute',
-                  top: '1.25rem',
-                  right: '1.25rem',
-                  zIndex: 4,
-                }}>
-                  <div className="badge-trust">
-                    <span style={{ color: '#F59E0B', fontSize: '1.1rem' }}>★</span>
-                    <span style={{ fontSize: '12px', fontWeight: '800', color: '#0F172A' }}>Akreditasi A</span>
-                  </div>
-                </div>
-
-                <img
-                  src="/images/gedung_sekolah.jpg"
-                  alt="Gedung Kampus SMK Muhammadiyah 04 Bangsri"
-                  style={{
-                    width: '100%',
-                    height: 'auto',
-                    minHeight: '360px',
-                    maxHeight: '460px',
-                    objectFit: 'cover',
-                    display: 'block',
-                    transition: 'transform 0.6s cubic-bezier(0.16, 1, 0.3, 1)',
-                  }}
-                  onMouseEnter={(e) => e.currentTarget.style.transform = 'scale(1.03)'}
-                  onMouseLeave={(e) => e.currentTarget.style.transform = 'scale(1)'}
-                />
-
-                {/* Floating Badge di bawah foto */}
-                <div style={{
-                  position: 'absolute',
-                  bottom: '1.25rem',
-                  left: '1.25rem',
-                  right: '1.25rem',
-                  background: 'rgba(15, 23, 42, 0.88)',
-                  backdropFilter: 'blur(12px)',
-                  padding: 'var(--space-3) var(--space-4)',
-                  borderRadius: 'var(--radius-xl)',
-                  color: 'white',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                  border: '1px solid rgba(255, 255, 255, 0.15)',
-                }}>
-                  <div>
-                    <div style={{ fontSize: 'var(--font-size-xs)', color: '#93C5FD', fontWeight: 'bold', letterSpacing: '0.06em' }}>KAMPUS PUSAT KEUNGGULAN</div>
-                    <div style={{ fontSize: 'var(--font-size-sm)', fontWeight: 'bold' }}>Wedelan, Bangsri, Jepara</div>
-                  </div>
-                  <span style={{ fontSize: '1.35rem' }}>🏫</span>
+                <div style={{ fontSize: '1.05rem', fontWeight: 700, marginTop: '2px' }}>
+                  {SCHOOL_INFO.name}
                 </div>
               </div>
-            </ScrollReveal>
-
-            {/* Ulasan Profil (Meluncur dari KANAN) */}
-            <ScrollReveal animation="slide-right" duration={800}>
-              <div>
-                <span style={{
-                  color: 'var(--color-primary)',
-                  fontWeight: 'var(--font-weight-extrabold)',
-                  fontSize: 'var(--font-size-xs)',
-                  textTransform: 'uppercase',
-                  letterSpacing: '0.12em',
-                }}>
-                  PROFIL LEMBAGA
-                </span>
-
-                <h2 style={{
-                  fontSize: 'clamp(1.85rem, 3.8vw, 2.6rem)',
-                  fontWeight: '900',
-                  lineHeight: 1.25,
-                  margin: 'var(--space-2) 0 var(--space-4)',
-                  color: '#0F172A',
-                }}>
-                  Membangun Kompetensi Nyata Berlandaskan Nilai Luhur
-                </h2>
-
-                <p style={{
-                  fontSize: 'var(--font-size-base)',
-                  lineHeight: 1.75,
-                  color: '#475569',
-                  marginBottom: 'var(--space-5)',
-                }}>
-                  <strong>{SCHOOL_INFO.name}</strong> (dikenal sebagai <em>SMK MU4RA</em>) adalah sekolah menengah kejuruan terkemuka di kawasan utara Jepara. Mengedepankan kurikulum berbasis industri dan pembinaan adab Islami, kami membekali setiap siswa dengan keterampilan teknis aplikatif siap kerja.
-                </p>
-
-                {/* 3 Keunggulan Mini */}
-                <div style={{ display: 'grid', gap: 'var(--space-3)', marginBottom: 'var(--space-6)' }}>
-                  {[
-                    { title: 'Bengkel & Lab Berstandar Industri', desc: 'Fasilitas praktik memadai untuk mesin mobil, motor injeksi, panel listrik, dan studio DKV.' },
-                    { title: 'Link & Match Dunia Usaha / Industri', desc: 'Bekerja sama erat dengan bengkel resmi, industri manufaktur, dan agensi kreatif.' },
-                    { title: 'Penguatan Karakter & Disiplin Islami', desc: 'Pembiasaan sholat berjamaah, kejujuran, etos kerja tinggi, dan jiwa wirausaha.' },
-                  ].map((feat, idx) => (
-                    <div key={idx} style={{
-                      display: 'flex',
-                      alignItems: 'flex-start',
-                      gap: 'var(--space-3)',
-                      padding: 'var(--space-3)',
-                      background: 'white',
-                      borderRadius: 'var(--radius-lg)',
-                      border: '1px solid var(--color-border-light)',
-                    }}>
-                      <span style={{ color: '#2563EB', fontSize: '1.2rem', lineHeight: 1 }}>✓</span>
-                      <div>
-                        <div style={{ fontWeight: 'bold', fontSize: 'var(--font-size-sm)', color: '#0F172A' }}>{feat.title}</div>
-                        <div style={{ fontSize: 'var(--font-size-xs)', color: '#64748B', lineHeight: 1.5 }}>{feat.desc}</div>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            </ScrollReveal>
-          </div>
-        </section>
-
-
-        {/* =======================================================
-            3. SECTION DENAH & FASILITAS KAMPUS (SCROLL REVEAL)
-            ======================================================= */}
-        <section style={{
-          background: 'linear-gradient(180deg, #F1F5F9 0%, #E2E8F0 100%)',
-          padding: 'clamp(4.5rem, 7vw, 6.5rem) var(--space-6)',
-          borderTop: '1px solid var(--color-border)',
-          borderBottom: '1px solid var(--color-border)',
-        }}>
-          <div style={{ maxWidth: 'var(--max-content-width)', margin: '0 auto' }}>
-            <div style={{ textAlign: 'center', marginBottom: 'var(--space-10)' }}>
-              <ScrollReveal animation="slide-up">
-                <span style={{
-                  color: 'var(--color-primary)',
-                  fontWeight: 'var(--font-weight-extrabold)',
-                  fontSize: 'var(--font-size-xs)',
-                  textTransform: 'uppercase',
-                  letterSpacing: '0.12em',
-                }}>
-                  TATA RUANG & FASILITAS
-                </span>
-                <h2 style={{
-                  fontSize: 'clamp(1.85rem, 3.8vw, 2.6rem)',
-                  fontWeight: '900',
-                  margin: 'var(--space-2) 0 var(--space-3)',
-                }}>
-                  Denah Kawasan Kampus SMK MU4RA
-                </h2>
-                <p style={{ color: '#475569', maxWidth: '580px', margin: '0 auto', fontSize: 'var(--font-size-base)' }}>
-                  Tata letak gedung teori, bengkel kejuruan, studio kreatif, dan sarana ibadah tertata rapi mendukung kegiatan belajar mengajar yang kondusif.
-                </p>
-              </ScrollReveal>
             </div>
+          </ScrollReveal>
 
-            {/* Interactive Campus Blueprint Map Representation */}
-            <ScrollReveal animation="slide-up" duration={800} delay={150}>
-              <div style={{
-                background: 'white',
-                borderRadius: 'var(--radius-2xl)',
-                padding: 'clamp(1.5rem, 4vw, 2.5rem)',
-                boxShadow: '0 20px 40px -10px rgba(0,0,0,0.08)',
-                border: '1px solid #CBD5E1',
-              }}>
-                <div style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                  marginBottom: 'var(--space-6)',
-                  flexWrap: 'wrap',
-                  gap: 'var(--space-3)',
-                  borderBottom: '2px solid #F1F5F9',
-                  paddingBottom: 'var(--space-4)',
-                }}>
-                  <div>
-                    <h3 style={{ fontSize: 'var(--font-size-lg)', fontWeight: 'bold', margin: 0, color: '#1E293B' }}>
-                      🗺️ Peta Blok Fasilitas Utama
-                    </h3>
-                    <span style={{ fontSize: 'var(--font-size-xs)', color: '#64748B' }}>
-                      Kawasan Terpadu SMK Muhammadiyah 04 Bangsri (Wedelan)
-                    </span>
-                  </div>
-                  <span style={{
-                    padding: 'var(--space-1) var(--space-3)',
-                    background: '#EFF6FF',
-                    color: '#2563EB',
-                    borderRadius: 'var(--radius-full)',
-                    fontSize: 'var(--font-size-xs)',
-                    fontWeight: 'bold',
-                  }}>
-                    Area Bersih & Bebas Rokok 🚭
-                  </span>
-                </div>
-
-                {/* Grid Denah Blok Ruangan */}
-                <div style={{
-                  display: 'grid',
-                  gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))',
-                  gap: 'var(--space-4)',
-                }}>
-                  {[
-                    { code: 'BLOK A', name: 'Gedung Rektorat & Tata Usaha', desc: 'Ruang Kepala Sekolah, Guru, Administrasi, & Pelayanan Tamu', icon: '🏛️', color: '#3B82F6' },
-                    { code: 'BLOK B', name: 'Bengkel Otomotif TKR', desc: 'Bengkel servis mobil, car lift, perbaikan transmisi & mesin roda 4', icon: '🚗', color: '#EF4444' },
-                    { code: 'BLOK C', name: 'Bengkel Sepeda Motor TSM', desc: 'Simulator injeksi EFI, bike lift, tune-up & overhaul motor roda 2', icon: '🏍️', color: '#F59E0B' },
-                    { code: 'BLOK D', name: 'Lab Kelistrikan TITL', desc: 'Papan instalasi penerangan, perakitan panel daya 3 fasa, & PLC', icon: '⚡', color: '#0284C7' },
-                    { code: 'BLOK E', name: 'Studio Kreatif & Lab DKV', desc: 'Lab komputer desain grafis, editing video, & studio fotografi', icon: '🎨', color: '#8B5CF6' },
-                    { code: 'BLOK F', name: 'Mushola Baiturrahman', desc: 'Pusat ibadah sholat dhuhur & ashar berjamaah seluruh warga sekolah', icon: '🕌', color: '#10B981' },
-                    { code: 'BLOK G', name: 'Perpustakaan & Ruang Teori', desc: 'Ruang kelas ber-AC, proyektor interaktif, & koleksi literasi', icon: '📚', color: '#64748B' },
-                    { code: 'BLOK H', name: 'Lapangan Serbaguna', desc: 'Upacara bendera, olahraga futsal/voli, & apel kedisiplinan', icon: '⚽', color: '#059669' },
-                  ].map((zone, i) => (
-                    <div
-                      key={i}
-                      style={{
-                        padding: 'var(--space-4)',
-                        background: '#F8FAFC',
-                        borderRadius: 'var(--radius-xl)',
-                        border: `1px solid #E2E8F0`,
-                        borderLeft: `5px solid ${zone.color}`,
-                        transition: 'all 0.25s ease',
-                      }}
-                      onMouseEnter={(e) => {
-                        e.currentTarget.style.transform = 'translateY(-3px)';
-                        e.currentTarget.style.boxShadow = '0 8px 20px rgba(0,0,0,0.06)';
-                      }}
-                      onMouseLeave={(e) => {
-                        e.currentTarget.style.transform = 'translateY(0)';
-                        e.currentTarget.style.boxShadow = 'none';
-                      }}
-                    >
-                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 'var(--space-2)' }}>
-                        <span style={{ fontSize: '10px', fontWeight: 'bold', color: zone.color, letterSpacing: '0.08em' }}>
-                          {zone.code}
-                        </span>
-                        <span style={{ fontSize: '1.4rem' }}>{zone.icon}</span>
-                      </div>
-                      <div style={{ fontWeight: 'bold', fontSize: 'var(--font-size-sm)', color: '#0F172A', marginBottom: 'var(--space-1)' }}>
-                        {zone.name}
-                      </div>
-                      <div style={{ fontSize: 'var(--font-size-xs)', color: '#64748B', lineHeight: 1.5 }}>
-                        {zone.desc}
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            </ScrollReveal>
-          </div>
-        </section>
-
-
-        {/* =======================================================
-            4. SECTION VISI & MISI SEKOLAH (SCROLL REVEAL)
-            ======================================================= */}
-        <section style={{
-          maxWidth: 'var(--max-content-width)',
-          margin: '0 auto',
-          padding: 'clamp(4.5rem, 7vw, 6.5rem) var(--space-6)',
-        }}>
-          <div style={{
-            display: 'grid',
-            gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))',
-            gap: 'var(--space-8)',
-            alignItems: 'stretch',
-          }}>
-            {/* Visi Sekolah (Slide Kiri) */}
-            <ScrollReveal animation="slide-left" duration={800}>
-              <div style={{
-                background: 'linear-gradient(135deg, #1E3A8A 0%, #1E40AF 100%)',
-                color: 'white',
-                borderRadius: 'var(--radius-2xl)',
-                padding: 'clamp(2rem, 5vw, 3rem)',
+          {/* Tabel Identitas Sekolah */}
+          <ScrollReveal animation="slide-up" duration={700} delay={100}>
+            <div
+              style={{
+                background: '#FFFFFF',
+                border: '1px solid #DBEAFE',
+                borderRadius: '18px',
+                padding: 'clamp(1.75rem, 3.5vw, 2.5rem)',
                 height: '100%',
                 display: 'flex',
                 flexDirection: 'column',
-                justifyContent: 'space-between',
-                boxShadow: '0 20px 40px -10px rgba(30, 58, 138, 0.35)',
-              }}>
-                <div>
-                  <div style={{
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: 'var(--space-2)',
-                    padding: 'var(--space-1) var(--space-3)',
-                    background: 'rgba(255, 255, 255, 0.15)',
-                    borderRadius: 'var(--radius-full)',
-                    fontSize: 'var(--font-size-xs)',
-                    fontWeight: 'bold',
-                    marginBottom: 'var(--space-4)',
-                  }}>
-                    🎯 VISI SEKOLAH
-                  </div>
-                  <h3 style={{
-                    fontSize: 'clamp(1.5rem, 3vw, 2.1rem)',
-                    fontWeight: '900',
-                    lineHeight: 1.3,
-                    marginBottom: 'var(--space-4)',
-                    color: '#FFFFFF',
-                    textShadow: '0 2px 12px rgba(0, 0, 0, 0.45)',
-                  }}>
-                    "{SCHOOL_INFO.visi}"
-                  </h3>
-                </div>
+                justifyContent: 'center',
+              }}
+            >
+              <p
+                style={{
+                  margin: '0 0 0.45rem',
+                  fontSize: '0.8rem',
+                  fontWeight: 700,
+                  color: '#1D4ED8',
+                  letterSpacing: '0.05em',
+                }}
+              >
+                Identitas Sekolah
+              </p>
+              <h2
+                style={{
+                  margin: '0 0 1.25rem',
+                  fontSize: 'clamp(1.5rem, 2.8vw, 2rem)',
+                  fontWeight: 800,
+                  letterSpacing: '-0.025em',
+                  color: '#0F172A',
+                }}
+              >
+                Data Resmi Lembaga
+              </h2>
 
-                <div style={{
-                  paddingTop: 'var(--space-4)',
-                  borderTop: '1px solid rgba(255, 255, 255, 0.2)',
-                  fontSize: 'var(--font-size-sm)',
-                  opacity: 0.9,
-                }}>
-                  Landasan filosofis yang menjiwai seluruh proses pembelajaran dan tata kelola di SMK Muhammadiyah 04 Bangsri.
+              <dl style={{ margin: 0 }}>
+                {SCHOOL_IDENTITY_ROWS.map((row, idx) => (
+                  <div
+                    key={row.label}
+                    style={{
+                      display: 'grid',
+                      gridTemplateColumns: 'minmax(125px, 165px) 1fr',
+                      gap: '12px',
+                      padding: '11px 0',
+                      borderTop: idx === 0 ? '1px solid #E2E8F0' : 'none',
+                      borderBottom: '1px solid #E2E8F0',
+                      fontSize: '0.88rem',
+                      lineHeight: 1.5,
+                    }}
+                  >
+                    <dt style={{ margin: 0, color: '#64748B', fontWeight: 500 }}>{row.label}</dt>
+                    <dd
+                      style={{
+                        margin: 0,
+                        color: '#0F172A',
+                        fontWeight: 600,
+                        fontVariantNumeric: 'tabular-nums',
+                      }}
+                    >
+                      {row.value}
+                    </dd>
+                  </div>
+                ))}
+              </dl>
+            </div>
+          </ScrollReveal>
+        </div>
+      </section>
+
+      {/* =======================================================
+          3. VISI & MISI SEKOLAH
+          ======================================================= */}
+      <section
+        style={{
+          background: '#FFFFFF',
+          borderTop: '1px solid #E2E8F0',
+          borderBottom: '1px solid #E2E8F0',
+          padding: 'clamp(4rem, 7vw, 6rem) var(--space-6)',
+        }}
+      >
+        <div style={{ maxWidth: 'var(--max-content-width)', margin: '0 auto' }}>
+          <div style={{ textAlign: 'center', marginBottom: 'clamp(2rem, 4vw, 3rem)' }}>
+            <p
+              style={{
+                margin: '0 0 0.5rem',
+                fontSize: '0.8rem',
+                fontWeight: 700,
+                color: '#1D4ED8',
+                letterSpacing: '0.05em',
+              }}
+            >
+              Arah Pendidikan
+            </p>
+            <h2
+              style={{
+                margin: 0,
+                fontSize: 'clamp(1.75rem, 3.4vw, 2.4rem)',
+                fontWeight: 800,
+                letterSpacing: '-0.025em',
+                color: '#0F172A',
+              }}
+            >
+              Visi dan Misi Sekolah
+            </h2>
+          </div>
+
+          <div
+            style={{
+              display: 'grid',
+              gridTemplateColumns: 'repeat(auto-fit, minmax(310px, 1fr))',
+              gap: '1.75rem',
+              alignItems: 'stretch',
+            }}
+          >
+            {/* Visi */}
+            <ScrollReveal animation="slide-up" duration={700}>
+              <div
+                style={{
+                  background: 'linear-gradient(135deg, #0F254A 0%, #1D4ED8 100%)',
+                  color: '#FFFFFF',
+                  borderRadius: '18px',
+                  padding: 'clamp(2rem, 4vw, 2.75rem)',
+                  height: '100%',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  justifyContent: 'space-between',
+                  gap: '1.75rem',
+                }}
+              >
+                <div>
+                  <div
+                    style={{
+                      fontSize: '0.78rem',
+                      fontWeight: 700,
+                      color: '#BFDBFE',
+                      letterSpacing: '0.06em',
+                      marginBottom: '1rem',
+                    }}
+                  >
+                    Visi Institusi
+                  </div>
+                  <blockquote
+                    style={{
+                      margin: 0,
+                      fontSize: 'clamp(1.35rem, 2.6vw, 1.85rem)',
+                      fontWeight: 700,
+                      lineHeight: 1.38,
+                      letterSpacing: '-0.015em',
+                      color: '#FFFFFF',
+                    }}
+                  >
+                    &ldquo;{SCHOOL_INFO.visi}&rdquo;
+                  </blockquote>
                 </div>
+                <p
+                  style={{
+                    margin: 0,
+                    paddingTop: '1.25rem',
+                    borderTop: '1px solid rgba(255, 255, 255, 0.2)',
+                    fontSize: '0.88rem',
+                    lineHeight: 1.65,
+                    color: '#DBEAFE',
+                  }}
+                >
+                  Menjadi landasan seluruh proses pembelajaran, keteladanan karakter, dan tata
+                  kelola pendidikan vokasi di {SCHOOL_INFO.name}.
+                </p>
               </div>
             </ScrollReveal>
 
-            {/* Misi Sekolah (Slide Kanan) */}
-            <ScrollReveal animation="slide-right" duration={800}>
-              <div style={{
-                background: 'white',
-                borderRadius: 'var(--radius-2xl)',
-                padding: 'clamp(2rem, 5vw, 3rem)',
-                height: '100%',
-                boxShadow: '0 15px 35px -10px rgba(0,0,0,0.08)',
-                border: '1px solid var(--color-border-light)',
-              }}>
-                <div style={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: 'var(--space-2)',
-                  padding: 'var(--space-1) var(--space-3)',
-                  background: 'var(--color-primary-subtle)',
-                  color: 'var(--color-primary)',
-                  borderRadius: 'var(--radius-full)',
-                  fontSize: 'var(--font-size-xs)',
-                  fontWeight: 'bold',
-                  marginBottom: 'var(--space-4)',
-                }}>
-                  🚀 MISI SEKOLAH
+            {/* Misi */}
+            <ScrollReveal animation="slide-up" duration={700} delay={100}>
+              <div
+                style={{
+                  background: '#F8FAFF',
+                  border: '1px solid #DBEAFE',
+                  borderRadius: '18px',
+                  padding: 'clamp(2rem, 4vw, 2.75rem)',
+                  height: '100%',
+                }}
+              >
+                <div
+                  style={{
+                    fontSize: '0.78rem',
+                    fontWeight: 700,
+                    color: '#1D4ED8',
+                    letterSpacing: '0.06em',
+                    marginBottom: '0.5rem',
+                  }}
+                >
+                  Misi Strategis
                 </div>
-                <h3 style={{ fontSize: 'var(--font-size-2xl)', fontWeight: 'bold', marginBottom: 'var(--space-4)', color: '#0F172A' }}>
-                  4 Langkah Strategis Mewujudkan Visi
+                <h3
+                  style={{
+                    margin: '0 0 1.25rem',
+                    fontSize: '1.35rem',
+                    fontWeight: 800,
+                    color: '#0F172A',
+                    letterSpacing: '-0.02em',
+                  }}
+                >
+                  Empat Pilar Langkah Nyata
                 </h3>
 
-                <div style={{ display: 'grid', gap: 'var(--space-3)' }}>
-                  {SCHOOL_INFO.misi.map((item, i) => (
-                    <div key={i} style={{ display: 'flex', gap: 'var(--space-3)', alignItems: 'flex-start' }}>
-                      <span style={{
-                        width: '30px',
-                        height: '30px',
-                        borderRadius: '50%',
-                        background: '#EFF6FF',
-                        color: '#2563EB',
+                <div>
+                  {SCHOOL_INFO.misi.map((item, idx) => (
+                    <div
+                      key={idx}
+                      style={{
                         display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                        fontWeight: 'bold',
-                        fontSize: 'var(--font-size-sm)',
-                        flexShrink: 0,
-                      }}>
-                        {i + 1}
+                        gap: '14px',
+                        alignItems: 'flex-start',
+                        padding: '12px 0',
+                        borderTop: idx === 0 ? '1px solid #DBEAFE' : 'none',
+                        borderBottom: '1px solid #DBEAFE',
+                      }}
+                    >
+                      <span
+                        style={{
+                          fontFamily: 'var(--font-mono)',
+                          fontSize: '0.82rem',
+                          fontWeight: 700,
+                          color: '#1D4ED8',
+                          paddingTop: '2px',
+                          flexShrink: 0,
+                        }}
+                      >
+                        0{idx + 1}
                       </span>
-                      <p style={{ fontSize: 'var(--font-size-sm)', lineHeight: 1.6, color: '#334155', margin: 0, paddingTop: '3px' }}>
+                      <p
+                        style={{
+                          margin: 0,
+                          fontSize: '0.9rem',
+                          lineHeight: 1.6,
+                          color: '#334155',
+                        }}
+                      >
                         {item}
                       </p>
                     </div>
@@ -458,476 +549,450 @@ export default function ProfilPage() {
               </div>
             </ScrollReveal>
           </div>
-        </section>
+        </div>
+      </section>
 
-
-        {/* =======================================================
-            5. SECTION 4 PROGRAM KEAHLIAN — TEMA BIRU TERANG & BERSIH
-            ======================================================= */}
-        <ProgramKeahlianSection
-          titlePrefix="4 Pilihan Jurusan"
-          titleAccent="Masa Depan Industri"
-          subtitle="Setiap jurusan dilengkapi bengkel praktik modern dengan instruktur berpengalaman dan sertifikasi kompetensi terstandarisasi."
-        />
-
-
-        {/* =======================================================
-            SECTION CAPAIAN & KREDIBILITAS SEKOLAH (KEY STATS)
-            Ditaruh di bawah Section 4 Jurusan
-            ======================================================= */}
-        <section style={{
-          background: 'linear-gradient(180deg, #F8FAFC 0%, #FFFFFF 100%)',
-          padding: 'clamp(4.5rem, 6vw, 6.5rem) var(--space-6)',
+      {/* =======================================================
+          4. FASILITAS & SARANA PRAKTIK
+          ======================================================= */}
+      <section
+        style={{
+          background: '#F8FAFC',
+          padding: 'clamp(4rem, 7vw, 6rem) var(--space-6)',
           borderBottom: '1px solid #E2E8F0',
-        }}>
-          <div style={{ maxWidth: 'var(--max-content-width)', margin: '0 auto' }}>
-            <div style={{ textAlign: 'center', marginBottom: 'var(--space-10)' }}>
-              <ScrollReveal animation="slide-up">
-                <div style={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: '8px',
-                  padding: '6px 14px',
-                  background: 'rgba(0, 70, 255, 0.08)',
-                  borderRadius: 'var(--radius-full)',
-                  marginBottom: 'var(--space-3)',
-                }}>
-                  <span style={{ color: '#0046FF', fontSize: '13px' }}>📊</span>
-                  <span style={{ fontSize: '12px', fontWeight: '800', color: '#0046FF' }}>CAPAIAN & INDIKATOR MUTU</span>
-                </div>
-                <h2 style={{
-                  fontSize: 'clamp(1.85rem, 3.8vw, 2.6rem)',
-                  fontWeight: '900',
-                  color: '#0F172A',
-                  letterSpacing: '-0.02em',
-                  marginBottom: 'var(--space-3)',
-                }}>
-                  Keunggulan Nyata dalam Angka & Pengakuan Resmi
-                </h2>
-                <p style={{ color: '#64748B', maxWidth: '620px', margin: '0 auto', fontSize: 'var(--font-size-base)', lineHeight: 1.7 }}>
-                  Komitmen kami dalam menghadirkan sarana praktik terbaik, tenaga pendidik berkompeten, dan kemitraan industri yang terpercaya.
-                </p>
-              </ScrollReveal>
-            </div>
-
-            {/* Grid 4 Kartu Statistik dengan Tinggi & Lebar Rapi Seimbang */}
-            <div style={{
-              display: 'grid',
-              gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))',
-              gap: 'var(--space-6)',
-              alignItems: 'stretch',
-            }}>
-              {[
-                { stat: '94%', label: 'Keterserapan Lulusan', sub: 'Bekerja & Wirausaha Mandiri', icon: '🎓', color: '#0046FF' },
-                { stat: '35+', label: 'Mitra DUDI & Industri', sub: 'Kerjasama Resmi Nasional', icon: '🤝', color: '#0284C7' },
-                { stat: '48+', label: 'Pendidik & Instruktur', sub: 'Tersertifikasi Asesor BNSP', icon: '👨‍🏫', color: '#10B981' },
-                { stat: 'Akreditasi A', label: 'Predikat Sekolah', sub: 'Unggul • BAN-SM Nasional', icon: '⭐', color: '#F59E0B' },
-              ].map((m, i) => (
-                <ScrollReveal key={i} animation="slide-up" delay={i * 100} duration={800}>
-                  <div className="stat-card-sales card-interactive" style={{
-                    minHeight: '220px',
-                    width: '100%',
-                    padding: 'clamp(1.5rem, 2.5vw, 2rem)',
-                    display: 'flex',
-                    flexDirection: 'column',
-                    justifyContent: 'space-between',
-                  }}>
-                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 'var(--space-4)' }}>
-                      <span style={{ fontSize: '2rem' }}>{m.icon}</span>
-                      <span style={{
-                        fontSize: '11px',
-                        fontWeight: '800',
-                        letterSpacing: '0.04em',
-                        padding: '4px 10px',
-                        borderRadius: 'var(--radius-full)',
-                        background: `${m.color}15`,
-                        color: m.color,
-                        border: `1px solid ${m.color}35`,
-                      }}>
-                        RESMI
-                      </span>
-                    </div>
-
-                    <div>
-                      <div style={{
-                        fontSize: 'clamp(1.9rem, 2.8vw, 2.5rem)',
-                        fontWeight: '900',
-                        color: '#0F172A',
-                        lineHeight: 1.15,
-                        marginBottom: '6px',
-                        letterSpacing: '-0.02em',
-                      }}>
-                        {m.stat}
-                      </div>
-                      <div style={{ fontWeight: '800', fontSize: 'var(--font-size-base)', color: '#0F172A', marginBottom: '4px' }}>
-                        {m.label}
-                      </div>
-                      <div style={{ fontSize: 'var(--font-size-xs)', color: '#64748B', lineHeight: 1.5, fontWeight: '500' }}>
-                        {m.sub}
-                      </div>
-                    </div>
-                  </div>
-                </ScrollReveal>
-              ))}
-            </div>
-          </div>
-        </section>
-
-
-        {/* =======================================================
-            6. SECTION MITRA INDUSTRI & DUDI (LINK & MATCH RESMI)
-            ======================================================= */}
-        <section style={{
-          background: '#FFFFFF',
-          padding: 'clamp(4.5rem, 6vw, 6rem) var(--space-6)',
-          borderTop: '1px solid #E2E8F0',
-          borderBottom: '1px solid #E2E8F0',
-        }}>
-          <div style={{ maxWidth: 'var(--max-content-width)', margin: '0 auto', textAlign: 'center' }}>
-            <ScrollReveal animation="slide-up">
-              <span style={{
-                color: '#0046FF',
-                fontWeight: '800',
-                fontSize: 'var(--font-size-xs)',
-                letterSpacing: '0.12em',
-                textTransform: 'uppercase',
-              }}>
-                LINK & MATCH DUNIA INDUSTRI
-              </span>
-              <h2 style={{
-                fontSize: 'clamp(1.85rem, 3.8vw, 2.6rem)',
-                fontWeight: '900',
-                margin: 'var(--space-2) 0 var(--space-3)',
+        }}
+      >
+        <div style={{ maxWidth: 'var(--max-content-width)', margin: '0 auto' }}>
+          <div style={{ textAlign: 'center', marginBottom: 'clamp(2.25rem, 4vw, 3.25rem)' }}>
+            <p
+              style={{
+                margin: '0 0 0.5rem',
+                fontSize: '0.8rem',
+                fontWeight: 700,
+                color: '#1D4ED8',
+                letterSpacing: '0.05em',
+              }}
+            >
+              Sarana & Prasarana
+            </p>
+            <h2
+              style={{
+                margin: '0 auto 0.75rem',
+                maxWidth: '680px',
+                fontSize: 'clamp(1.75rem, 3.4vw, 2.4rem)',
+                fontWeight: 800,
+                letterSpacing: '-0.025em',
                 color: '#0F172A',
-                letterSpacing: '-0.02em',
-              }}>
-                Bekerjasama dengan 35+ Industri & Korporasi Terkemuka
-              </h2>
-              <p style={{
-                color: '#64748B',
-                maxWidth: '620px',
-                margin: '0 auto var(--space-8)',
-                fontSize: 'var(--font-size-base)',
-                lineHeight: 1.7,
-              }}>
-                Siswa SMK MU4RA memperoleh hak istimewa magang kerja terstruktur, sertifikasi teknisi berskala nasional, dan prioritas rekrutmen kerja setelah lulus.
-              </p>
-            </ScrollReveal>
-
-            {/* Grid Logo/Badge Mitra DUDI Interaktif */}
-            <ScrollReveal animation="slide-up" delay={150}>
-              <div style={{
-                display: 'flex',
-                flexWrap: 'wrap',
-                justifyContent: 'center',
-                gap: 'var(--space-3)',
-                maxWidth: '960px',
+              }}
+            >
+              Fasilitas Kampus & Ruang Praktik
+            </h2>
+            <p
+              style={{
                 margin: '0 auto',
-              }}>
-                {[
-                  { name: 'PT Astra International Tbk', category: 'Otomotif & Manufaktur', icon: '🚗' },
-                  { name: 'PT Yamaha Indonesia Motor', category: 'Teknologi Roda 2', icon: '🏍️' },
-                  { name: 'PT PLN (Persero) Rayon Bangsri', category: 'Ketenagalistrikan', icon: '⚡' },
-                  { name: 'PT Telkom Indonesia Tbk', category: 'Telekomunikasi & Jaringan', icon: '🌐' },
-                  { name: 'PT Astra Daihatsu Motor', category: 'Perakitan & Servis Mobil', icon: '🚗' },
-                  { name: 'Jepara Creative Digital Hub', category: 'Studio Desain & Media', icon: '🎨' },
-                  { name: 'PT Kayu Lapis Indonesia', category: 'Otomasi Industri Kayu', icon: '🏭' },
-                  { name: 'Program Magang Kerja Jepang (IM Japan)', category: 'Peluang Karir Global', icon: '🇯🇵' },
-                ].map((partner, idx) => (
-                  <div key={idx} className="partner-chip">
-                    <span style={{ fontSize: '1.25rem' }}>{partner.icon}</span>
-                    <div style={{ textAlign: 'left' }}>
-                      <div style={{ color: '#0F172A', fontSize: '13px', fontWeight: '800' }}>{partner.name}</div>
-                      <div style={{ color: '#64748B', fontSize: '11px', fontWeight: '500' }}>{partner.category}</div>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </ScrollReveal>
+                maxWidth: '600px',
+                fontSize: '0.95rem',
+                lineHeight: 1.65,
+                color: '#475569',
+              }}
+            >
+              Kawasan terpadu yang mencakup gedung teori, bengkel kejuruan standar industri,
+              studio multimedia, serta sarana ibadah untuk seluruh warga sekolah.
+            </p>
           </div>
-        </section>
 
-
-        {/* =======================================================
-            7. SECTION KISAH SUKSES ALUMNI & SUARA SISWA (HUMAN SOCIAL PROOF)
-            ======================================================= */}
-        <section style={{
-          background: 'linear-gradient(180deg, #F8FAFC 0%, #EFF6FF 100%)',
-          padding: 'clamp(5rem, 8vw, 7.5rem) var(--space-6)',
-          borderBottom: '1px solid #E2E8F0',
-        }}>
-          <div style={{ maxWidth: 'var(--max-content-width)', margin: '0 auto' }}>
-            <div style={{ textAlign: 'center', marginBottom: 'clamp(3rem, 5vw, 4.5rem)' }}>
-              <ScrollReveal animation="slide-up">
-                <div style={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: '8px',
-                  padding: '6px 14px',
-                  background: 'rgba(0, 70, 255, 0.1)',
-                  borderRadius: 'var(--radius-full)',
-                  marginBottom: 'var(--space-3)',
-                }}>
-                  <span style={{ color: '#0046FF', fontSize: '13px' }}>★ ★ ★ ★ ★</span>
-                  <span style={{ fontSize: '12px', fontWeight: '800', color: '#0046FF' }}>TESTIMONI RESMI ALUMNI</span>
-                </div>
-                <h2 style={{
-                  fontSize: 'clamp(2rem, 4vw, 2.8rem)',
-                  fontWeight: '900',
-                  color: '#0F172A',
-                  letterSpacing: '-0.02em',
-                  marginBottom: 'var(--space-3)',
-                }}>
-                  Mencetak Generasi Siap Kerja & Berdaya Saing
-                </h2>
-                <p style={{ color: '#64748B', maxWidth: '620px', margin: '0 auto', fontSize: 'var(--font-size-base)', lineHeight: 1.7 }}>
-                  Simak pengalaman nyata para alumni yang telah membuktikan kualitas pembelajaran aplikatif berstandar industri di SMK MU4RA.
-                </p>
-              </ScrollReveal>
-            </div>
-
-            {/* Grid 3 Human Testimonial Cards */}
-            <div style={{
+          <div
+            style={{
               display: 'grid',
-              gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))',
-              gap: 'var(--space-6)',
-            }}>
-              {[
-                {
-                  name: 'Agus Pratama',
-                  role: 'Senior Diagnostic Technician',
-                  company: 'Astra Motor Group',
-                  jurusan: 'Alumni Teknik Kendaraan Ringan (TKR) 2023',
-                  avatar: '/images/alumni_otomotif.jpg',
-                  rating: 5,
-                  tag: '🚗 Rekrutmen Langsung DUDI',
-                  quote: 'Jam praktik bengkel yang dominan dan kedisiplinan guru di SMK MU4RA membuat saya percaya diri saat tes kerja. Lulus langsung diterima di jaringan bengkel resmi Astra!',
-                },
-                {
-                  name: 'Nadia Khairunnisa',
-                  role: 'Digital Branding & UI Designer',
-                  company: 'Creative Media Studio',
-                  jurusan: 'Alumni Desain Komunikasi Visual (DKV) 2024',
-                  avatar: '/images/alumni_dkv.jpg',
-                  rating: 5,
-                  tag: '🎨 Industri Kreatif & Agensi',
-                  quote: 'Fasilitas lab komputer iMac dan kamera studio sangat menunjang portofolio saya. Sejak semester 4 kami dibiasakan menangani pesanan klien nyata dengan standar agensi.',
-                },
-                {
-                  name: 'Rizky Pratama',
-                  role: 'Automation Control Specialist',
-                  company: 'TechSol Industrial Automation',
-                  jurusan: 'Alumni Teknik Instalasi Tenaga Listrik (TITL) 2023',
-                  avatar: '/images/alumni_industri.jpg',
-                  rating: 5,
-                  tag: '⚡ Otomasi Panel Industri',
-                  quote: 'Materi panel 3 fasa, motor industri, dan pemrograman PLC di SMK MU4RA sama persis dengan sistem otomatisasi di pabrik. Kurikulumnya benar-benar link & match!',
-                },
-              ].map((alumni, idx) => (
-                <ScrollReveal key={idx} animation="slide-up" delay={idx * 150} duration={800}>
-                  <div className="testimonial-card-sales">
-                    <div>
-                      {/* Top Bar Card: Stars & Tag */}
-                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 'var(--space-4)' }}>
-                        <div style={{ color: '#F59E0B', fontSize: '14px', letterSpacing: '2px' }}>
-                          {'★'.repeat(alumni.rating)}
-                        </div>
-                        <span style={{
-                          fontSize: '11px',
-                          fontWeight: '800',
-                          padding: '4px 10px',
-                          background: 'rgba(0, 70, 255, 0.08)',
-                          color: '#0046FF',
-                          borderRadius: 'var(--radius-full)',
-                        }}>
-                          {alumni.tag}
-                        </span>
-                      </div>
-
-                      {/* Kutipan Testimoni */}
-                      <p style={{
-                        fontSize: 'var(--font-size-base)',
-                        lineHeight: 1.7,
-                        color: '#334155',
-                        marginBottom: 'var(--space-6)',
-                        fontStyle: 'normal',
-                      }}>
-                        "{alumni.quote}"
-                      </p>
-                    </div>
-
-                    {/* Human Profile Footer */}
-                    <div style={{
-                      display: 'flex',
-                      alignItems: 'center',
-                      gap: 'var(--space-4)',
-                      paddingTop: 'var(--space-4)',
-                      borderTop: '1px solid #F1F5F9',
-                    }}>
-                      <div style={{ position: 'relative' }}>
-                        <img
-                          src={alumni.avatar}
-                          alt={alumni.name}
-                          style={{
-                            width: '56px',
-                            height: '56px',
-                            borderRadius: '50%',
-                            objectFit: 'cover',
-                            border: '2.5px solid #0046FF',
-                            boxShadow: '0 4px 12px rgba(0, 70, 255, 0.2)',
-                          }}
-                        />
-                        <div style={{
-                          position: 'absolute',
-                          bottom: '2px',
-                          right: '2px',
-                          width: '12px',
-                          height: '12px',
-                          borderRadius: '50%',
-                          background: '#10B981',
-                          border: '2px solid white',
-                        }} />
-                      </div>
-                      <div style={{ flex: 1 }}>
-                        <div style={{ fontWeight: '800', fontSize: 'var(--font-size-base)', color: '#0F172A' }}>
-                          {alumni.name}
-                        </div>
-                        <div style={{ fontSize: 'var(--font-size-xs)', color: '#0046FF', fontWeight: '700' }}>
-                          {alumni.role}
-                        </div>
-                        <div style={{ fontSize: '11px', color: '#64748B', marginTop: '2px' }}>
-                          {alumni.company} • <span style={{ color: '#475569' }}>{alumni.jurusan}</span>
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-                </ScrollReveal>
-              ))}
-            </div>
-          </div>
-        </section>
-
-
-        {/* =======================================================
-            8. SECTION PENUTUP & CTA DAFTAR PPDB (ELECTRIC BLUE ACCENTS)
-            ======================================================= */}
-        <section style={{
-          maxWidth: 'var(--max-content-width)',
-          margin: '0 auto',
-          padding: 'clamp(4.5rem, 7vw, 6.5rem) var(--space-6)',
-        }}>
-          <ScrollReveal animation="zoom" duration={700}>
-            <div style={{
-              background: 'linear-gradient(135deg, #0A0F1D 0%, #001A66 45%, #0046FF 100%)',
-              color: 'white',
-              borderRadius: 'var(--radius-2xl)',
-              padding: 'clamp(2.5rem, 5vw, 4.5rem) var(--space-8)',
-              textAlign: 'center',
-              boxShadow: '0 30px 60px -15px rgba(0, 70, 255, 0.45)',
-              border: '1px solid rgba(255, 255, 255, 0.18)',
-              position: 'relative',
-              overflow: 'hidden',
-            }}>
-              {/* Subtle ambient decorative circle */}
-              <div style={{
-                position: 'absolute',
-                top: '-50%',
-                right: '-20%',
-                width: '450px',
-                height: '450px',
-                borderRadius: '50%',
-                background: 'radial-gradient(circle, rgba(0, 70, 255, 0.4) 0%, transparent 70%)',
-                filter: 'blur(60px)',
-                pointerEvents: 'none',
-              }} />
-
-              <div style={{ position: 'relative', zIndex: 2 }}>
-                <div style={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: '8px',
-                  padding: '6px 16px',
-                  background: 'rgba(255, 255, 255, 0.12)',
-                  backdropFilter: 'blur(10px)',
-                  borderRadius: 'var(--radius-full)',
-                  fontSize: 'var(--font-size-xs)',
-                  fontWeight: '800',
-                  color: '#93C5FD',
-                  border: '1px solid rgba(255, 255, 255, 0.2)',
-                  marginBottom: 'var(--space-4)',
-                }}>
-                  <span>🎓</span>
-                  <span>PENERIMAAN PESERTA DIDIK BARU (PPDB) DIBUKA</span>
-                </div>
-
-                <h2 style={{
-                  fontSize: 'clamp(2rem, 4.5vw, 3rem)',
-                  fontWeight: '900',
-                  marginBottom: 'var(--space-3)',
-                  letterSpacing: '-0.02em',
-                  color: '#FFFFFF',
-                }}>
-                  Siap Menjadi Bagian dari SMK MU4RA?
-                </h2>
-                <p style={{
-                  opacity: 0.92,
-                  maxWidth: '640px',
-                  margin: '0 auto var(--space-8)',
-                  fontSize: 'var(--font-size-base)',
-                  lineHeight: 1.7,
-                  color: '#E2E8F0',
-                }}>
-                  Pendaftaran dibuka untuk 4 program keahlian unggulan (TKR, TSM, TITL, dan DKV). Amankan kuota jurusan impian Anda melalui pendaftaran online yang cepat dan transparan.
-                </p>
-
-                <div style={{
+              gridTemplateColumns: 'repeat(auto-fit, minmax(250px, 1fr))',
+              gap: '1rem',
+            }}
+          >
+            {CAMPUS_FACILITIES.map((zone) => (
+              <div
+                key={zone.code}
+                style={{
+                  background: '#FFFFFF',
+                  border: '1px solid #E2E8F0',
+                  borderRadius: '14px',
+                  padding: '1.25rem',
                   display: 'flex',
-                  gap: 'var(--space-4)',
-                  justifyContent: 'center',
-                  flexWrap: 'wrap',
-                  marginBottom: 'var(--space-8)',
-                }}>
-                  <Button
-                    size="lg"
-                    onClick={() => navigate('/ppdb')}
-                    className="btn-electric"
+                  flexDirection: 'column',
+                  gap: '10px',
+                }}
+              >
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                  <span
                     style={{
-                      background: '#FFFFFF',
-                      color: '#0046FF',
-                      fontWeight: '800',
-                      boxShadow: '0 8px 25px rgba(0, 0, 0, 0.25)',
-                      padding: '14px 28px',
+                      fontSize: '0.75rem',
+                      fontWeight: 700,
+                      color: '#1D4ED8',
+                      fontVariantNumeric: 'tabular-nums',
                     }}
                   >
-                    📝 Isi Formulir PPDB Online Sekarang →
-                  </Button>
+                    {zone.code}
+                  </span>
+                  <div
+                    style={{
+                      width: '34px',
+                      height: '34px',
+                      borderRadius: '9px',
+                      background: '#EFF6FF',
+                      color: '#1D4ED8',
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                    }}
+                  >
+                    {zone.icon}
+                  </div>
+                </div>
+                <div style={{ fontSize: '0.95rem', fontWeight: 700, color: '#0F172A' }}>
+                  {zone.name}
+                </div>
+                <p style={{ margin: 0, fontSize: '0.84rem', lineHeight: 1.55, color: '#475569' }}>
+                  {zone.desc}
+                </p>
+              </div>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      {/* =======================================================
+          5. TENAGA PENDIDIK & FOTO DUTA GURU (AJAKAN BERGABUNG)
+          ======================================================= */}
+      <section
+        style={{
+          background: 'linear-gradient(180deg, #EFF6FF 0%, #FFFFFF 100%)',
+          padding: 'clamp(4.5rem, 7.5vw, 6.5rem) var(--space-6)',
+          borderBottom: '1px solid #DBEAFE',
+        }}
+      >
+        <div style={{ maxWidth: 'var(--max-content-width)', margin: '0 auto' }}>
+          <div
+            style={{
+              display: 'grid',
+              gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))',
+              gap: 'clamp(2rem, 4.5vw, 3.75rem)',
+              alignItems: 'stretch',
+            }}
+          >
+            {/* Kolom Informasi Tenaga Pendidik */}
+            <ScrollReveal animation="slide-up" duration={700}>
+              <div
+                style={{
+                  display: 'flex',
+                  flexDirection: 'column',
+                  justifyContent: 'space-between',
+                  height: '100%',
+                  gap: '1.75rem',
+                }}
+              >
+                <div>
+                  <p
+                    style={{
+                      margin: '0 0 0.5rem',
+                      fontSize: '0.8rem',
+                      fontWeight: 700,
+                      color: '#1D4ED8',
+                      letterSpacing: '0.05em',
+                    }}
+                  >
+                    Tenaga Pendidik & Kependidikan
+                  </p>
+                  <h2
+                    style={{
+                      margin: '0 0 1rem',
+                      fontSize: 'clamp(1.75rem, 3.4vw, 2.45rem)',
+                      fontWeight: 800,
+                      lineHeight: 1.15,
+                      letterSpacing: '-0.025em',
+                      color: '#0F172A',
+                      textWrap: 'balance',
+                    }}
+                  >
+                    Dibimbing Langsung oleh{' '}
+                    <span style={{ color: '#1D4ED8' }}>Pendidik Kompeten & Berdedikasi</span>.
+                  </h2>
+                  <p
+                    style={{
+                      margin: '0 0 1.5rem',
+                      fontSize: '0.96rem',
+                      lineHeight: 1.7,
+                      color: '#475569',
+                    }}
+                  >
+                    Didukung lebih dari 48 guru dan instruktur bengkel tersertifikasi, kami
+                    mendampingi setiap siswa secara personal agar siap menghadapi dunia industri
+                    sekaligus menjaga akhlak mulia.
+                  </p>
+
+                  {/* Ringkasan Angka Tenaga Pendidik (Unboxed Hairline Strip) */}
+                  <div
+                    style={{
+                      display: 'grid',
+                      gridTemplateColumns: 'repeat(3, 1fr)',
+                      gap: '12px',
+                      padding: '16px 0',
+                      borderTop: '1px solid #DBEAFE',
+                      borderBottom: '1px solid #DBEAFE',
+                      marginBottom: '1.5rem',
+                      fontVariantNumeric: 'tabular-nums',
+                    }}
+                  >
+                    <div>
+                      <div style={{ fontSize: '1.5rem', fontWeight: 800, color: '#1D4ED8' }}>48+</div>
+                      <div style={{ fontSize: '0.78rem', color: '#475569', fontWeight: 500 }}>
+                        Pendidik & Instruktur
+                      </div>
+                    </div>
+                    <div>
+                      <div style={{ fontSize: '1.5rem', fontWeight: 800, color: '#0F172A' }}>BNSP</div>
+                      <div style={{ fontSize: '0.78rem', color: '#475569', fontWeight: 500 }}>
+                        Asesor Tersertifikasi
+                      </div>
+                    </div>
+                    <div>
+                      <div style={{ fontSize: '1.5rem', fontWeight: 800, color: '#0F172A' }}>35+</div>
+                      <div style={{ fontSize: '0.78rem', color: '#475569', fontWeight: 500 }}>
+                        Praktisi Mitra DUDI
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* 4 Bidang Tenaga Pendidik */}
+                  <div style={{ display: 'grid', gap: '10px' }}>
+                    {FACULTY_GROUPS.map((group) => (
+                      <div
+                        key={group.num}
+                        style={{
+                          display: 'flex',
+                          gap: '12px',
+                          alignItems: 'flex-start',
+                          padding: '12px 14px',
+                          background: '#FFFFFF',
+                          border: '1px solid #DBEAFE',
+                          borderRadius: '12px',
+                        }}
+                      >
+                        <span
+                          style={{
+                            fontFamily: 'var(--font-mono)',
+                            fontSize: '0.78rem',
+                            fontWeight: 700,
+                            color: '#1D4ED8',
+                            paddingTop: '2px',
+                            flexShrink: 0,
+                          }}
+                        >
+                          {group.num}
+                        </span>
+                        <div>
+                          <div style={{ fontSize: '0.9rem', fontWeight: 700, color: '#0F172A', marginBottom: '2px' }}>
+                            {group.title}
+                          </div>
+                          <div style={{ fontSize: '0.82rem', lineHeight: 1.5, color: '#475569' }}>
+                            {group.desc}
+                          </div>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
                 </div>
 
-                {/* 3 Sales Guarantee Points */}
-                <div style={{
-                  display: 'flex',
-                  justifyContent: 'center',
-                  gap: 'var(--space-6)',
-                  flexWrap: 'wrap',
-                  fontSize: 'var(--font-size-xs)',
-                  color: '#CBD5E1',
-                }}>
-                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
-                    <span style={{ color: '#38BDF8' }}>✓</span> Biaya Terjangkau & Beasiswa Tersedia
-                  </span>
-                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
-                    <span style={{ color: '#38BDF8' }}>✓</span> Bursa Kerja Khusus (BKK) Lulusan
-                  </span>
-                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
-                    <span style={{ color: '#38BDF8' }}>✓</span> Sertifikasi Kompetensi Resmi BNSP
-                  </span>
+                <div style={{ display: 'flex', gap: '12px', flexWrap: 'wrap' }}>
+                  <button
+                    type="button"
+                    onClick={() => navigate('/ppdb')}
+                    className="hero-cta-primary"
+                  >
+                    Bergabung di PPDB Online
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => navigate('/kejuruan')}
+                    className="hero-cta-secondary"
+                  >
+                    Lihat Program Keahlian
+                  </button>
                 </div>
               </div>
-            </div>
-          </ScrollReveal>
-        </section>
+            </ScrollReveal>
 
-      </div>
+            {/* Kolom Foto Duta Guru (Promosi / Ajakan Ramah) */}
+            <ScrollReveal animation="slide-up" duration={700} delay={120}>
+              <div
+                style={{
+                  position: 'relative',
+                  height: '100%',
+                  minHeight: '480px',
+                  borderRadius: '20px',
+                  overflow: 'hidden',
+                  border: '1px solid #DBEAFE',
+                  background: '#EFF6FF',
+                  boxShadow: '0 16px 36px -14px rgba(29, 78, 216, 0.18)',
+                }}
+              >
+                <img
+                  src={guruDutaImg}
+                  alt="Guru Duta SMK Muhammadiyah 04 Bangsri menyambut calon siswa dan orang tua"
+                  referrerPolicy="no-referrer"
+                  style={{
+                    width: '100%',
+                    height: '100%',
+                    minHeight: '480px',
+                    objectFit: 'cover',
+                    objectPosition: 'center top',
+                    display: 'block',
+                  }}
+                />
+                <div
+                  style={{
+                    position: 'absolute',
+                    inset: 'auto 0 0 0',
+                    padding: '4rem 1.5rem 1.5rem',
+                    background:
+                      'linear-gradient(180deg, rgba(15, 37, 74, 0) 0%, rgba(15, 37, 74, 0.9) 100%)',
+                    color: '#FFFFFF',
+                  }}
+                >
+                  <div style={{ fontSize: '0.78rem', fontWeight: 600, color: '#BFDBFE', marginBottom: '4px' }}>
+                    Mari Tumbuh Bersama {SCHOOL_INFO.shortName}
+                  </div>
+                  <div style={{ fontSize: '1.1rem', fontWeight: 700, lineHeight: 1.35 }}>
+                    Siap Membimbing Generasi Terampil, Berakhlak Mulia, dan Siap Kerja.
+                  </div>
+                </div>
+              </div>
+            </ScrollReveal>
+          </div>
+        </div>
+      </section>
+
+      {/* =======================================================
+          6. LOKASI KAMPUS DI GOOGLE MAPS INTERAKTIF
+          ======================================================= */}
+      <section
+        ref={locationRef}
+        style={{
+          background: '#FFFFFF',
+          padding: 'clamp(4rem, 7vw, 6rem) var(--space-6)',
+        }}
+      >
+        <div style={{ maxWidth: 'var(--max-content-width)', margin: '0 auto' }}>
+          <div style={{ marginBottom: 'clamp(1.75rem, 3.5vw, 2.5rem)' }}>
+            <p
+              style={{
+                margin: '0 0 0.45rem',
+                fontSize: '0.8rem',
+                fontWeight: 700,
+                color: '#1D4ED8',
+                letterSpacing: '0.05em',
+              }}
+            >
+              Lokasi & Kunjungan
+            </p>
+            <h2
+              style={{
+                margin: '0 0 0.65rem',
+                fontSize: 'clamp(1.75rem, 3.4vw, 2.4rem)',
+                fontWeight: 800,
+                letterSpacing: '-0.025em',
+                color: '#0F172A',
+              }}
+            >
+              Temukan Kampus Kami di Google Maps
+            </h2>
+            <p style={{ margin: 0, maxWidth: '620px', fontSize: '0.95rem', lineHeight: 1.65, color: '#475569' }}>
+              Kami menyambut kunjungan orang tua, calon peserta didik, dan mitra industri pada jam
+              pelayanan sekolah di kawasan Wedelan, Bangsri, Jepara.
+            </p>
+          </div>
+
+          <div
+            style={{
+              display: 'grid',
+              gridTemplateColumns: 'repeat(auto-fit, minmax(310px, 1fr))',
+              gap: '1.75rem',
+              alignItems: 'stretch',
+            }}
+          >
+            {/* Kartu Info Alamat & Kontak */}
+            <div
+              style={{
+                background: '#F8FAFF',
+                border: '1px solid #DBEAFE',
+                borderRadius: '16px',
+                padding: 'clamp(1.5rem, 3vw, 2rem)',
+                display: 'flex',
+                flexDirection: 'column',
+                justifyContent: 'space-between',
+                gap: '1.5rem',
+              }}
+            >
+              <div>
+                <h3 style={{ margin: '0 0 1rem', fontSize: '1.15rem', fontWeight: 800, color: '#0F172A' }}>
+                  {SCHOOL_INFO.name}
+                </h3>
+
+                <dl style={{ margin: 0 }}>
+                  {[
+                    { label: 'Alamat', value: SCHOOL_INFO.address },
+                    { label: 'Jam Layanan', value: 'Senin – Sabtu, 07.00 – 15.00 WIB' },
+                    { label: 'Telepon', value: SCHOOL_INFO.phone },
+                    { label: 'Email', value: SCHOOL_INFO.email },
+                  ].map((item, idx) => (
+                    <div
+                      key={item.label}
+                      style={{
+                        padding: '10px 0',
+                        borderTop: idx === 0 ? '1px solid #DBEAFE' : 'none',
+                        borderBottom: '1px solid #DBEAFE',
+                      }}
+                    >
+                      <dt style={{ fontSize: '0.75rem', fontWeight: 600, color: '#64748B', marginBottom: '2px' }}>
+                        {item.label}
+                      </dt>
+                      <dd style={{ margin: 0, fontSize: '0.9rem', fontWeight: 600, color: '#0F172A', lineHeight: 1.5 }}>
+                        {item.value}
+                      </dd>
+                    </div>
+                  ))}
+                </dl>
+              </div>
+
+              <a
+                href={SCHOOL_GMAPS_URL}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="hero-cta-primary"
+                style={{ textDecoration: 'none', width: '100%' }}
+              >
+                <span>Buka Petunjuk Arah di Google Maps</span>
+                <svg
+                  width="15"
+                  height="15"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2.2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  aria-hidden="true"
+                >
+                  <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" />
+                  <polyline points="15 3 21 3 21 9" />
+                  <line x1="10" y1="14" x2="21" y2="3" />
+                </svg>
+              </a>
+            </div>
+
+            {/* Peta Google Maps Interaktif */}
+            <SchoolLocationMap />
+          </div>
+        </div>
+      </section>
     </div>
   );
 }

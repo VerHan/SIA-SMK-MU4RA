@@ -2,7 +2,7 @@
    App.jsx — Root Component & Pure SIA Router Configuration
    ============================================================ */
 
-import React, { Suspense, lazy, useEffect } from 'react';
+import React, { Suspense, lazy, useEffect, useState } from 'react';
 import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { AuthProvider } from './context/AuthContext';
 import { useAuth } from './hooks/useAuth';
@@ -175,6 +175,48 @@ function RealtimeSyncBridge() {
   return null;
 }
 
+function GmpQuotaBanner() {
+  const [quotaExceeded, setQuotaExceeded] = useState(false);
+
+  useEffect(() => {
+    const onQuotaExceeded = () => setQuotaExceeded(true);
+    window.addEventListener('gmp-quota-exceeded', onQuotaExceeded);
+    return () => window.removeEventListener('gmp-quota-exceeded', onQuotaExceeded);
+  }, []);
+
+  if (!quotaExceeded) return null;
+
+  return (
+    <div
+      role="status"
+      style={{
+        background: '#FFFBEB',
+        borderBottom: '1px solid #FDE68A',
+        color: '#78350F',
+        padding: '10px 16px',
+        fontSize: '0.82rem',
+        textAlign: 'center',
+        position: 'sticky',
+        top: 0,
+        zIndex: 60,
+      }}
+    >
+      <span>
+        Google Maps Platform quota reached. If you are the app owner, visit{' '}
+        <a
+          href="https://developers.google.com/maps/ai/ai-studio?utm_campaign=gmp_mcp_codeassist_v1_aistudio#quota_exceeded_errors"
+          target="_blank"
+          rel="noopener noreferrer"
+          style={{ textDecoration: 'underline', fontWeight: 700, color: '#451A03' }}
+        >
+          maps developer site
+        </a>{' '}
+        for instructions to update your account.
+      </span>
+    </div>
+  );
+}
+
 export default function App() {
   return (
     <ErrorBoundary>
@@ -183,6 +225,7 @@ export default function App() {
           <RealtimeSyncBridge />
           <BrowserRouter>
             <LastRouteTracker />
+            <GmpQuotaBanner />
             <OfflineIndicator />
             <Suspense fallback={<LoadingSpinner />}>
               <Routes>

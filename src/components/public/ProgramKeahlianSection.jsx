@@ -4,7 +4,6 @@
    dengan tab filter interaktif dan sorotan kompetensi yang jelas.
    ============================================================ */
 
-import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { JURUSAN_LIST } from '../../config/constants';
 import ScrollReveal from '../shared/ScrollReveal';
@@ -19,12 +18,6 @@ export default function ProgramKeahlianSection({
   subtitle = 'Empat bidang kejuruan unggulan dengan kurikulum berbasis industri modern, fasilitas bengkel standar APM, dan sertifikasi kompetensi nasional.',
 }) {
   const navigate = useNavigate();
-  const [selectedId, setSelectedId] = useState('all');
-
-  const visibleMajors =
-    selectedId === 'all'
-      ? JURUSAN_LIST
-      : JURUSAN_LIST.filter((item) => item.id === selectedId);
 
   return (
     <section
@@ -38,7 +31,7 @@ export default function ProgramKeahlianSection({
     >
       <div style={{ maxWidth: 'var(--max-content-width)', margin: '0 auto' }}>
         {/* Header Section */}
-        <div style={{ textAlign: 'center', marginBottom: 'clamp(2.25rem, 4.5vw, 3.25rem)' }}>
+        <div style={{ textAlign: 'center', marginBottom: 'clamp(2.5rem, 4.5vw, 3.5rem)' }}>
           <ScrollReveal animation="slide-up" duration={900}>
             <p
               style={{
@@ -77,60 +70,11 @@ export default function ProgramKeahlianSection({
               {subtitle}
             </p>
           </ScrollReveal>
-
-          {/* Interactive Filter Segmented Bar */}
-          <div
-            role="tablist"
-            aria-label="Filter Program Keahlian"
-            style={{
-              display: 'inline-flex',
-              flexWrap: 'wrap',
-              justifyContent: 'center',
-              gap: '6px',
-              marginTop: '1.75rem',
-              padding: '5px',
-              background: '#FFFFFF',
-              border: '1px solid #DBEAFE',
-              borderRadius: '12px',
-            }}
-          >
-            {[
-              { id: 'all', label: 'Semua Jurusan (4)' },
-              ...JURUSAN_LIST.map((j) => ({ id: j.id, label: j.shortName })),
-            ].map((tab) => {
-              const isActive = selectedId === tab.id;
-              return (
-                <button
-                  key={tab.id}
-                  type="button"
-                  role="tab"
-                  aria-selected={isActive}
-                  onClick={() => setSelectedId(tab.id)}
-                  style={{
-                    minHeight: '40px',
-                    padding: '0 16px',
-                    borderRadius: '8px',
-                    border: 'none',
-                    background: isActive ? '#1D4ED8' : 'transparent',
-                    color: isActive ? '#FFFFFF' : '#334155',
-                    fontSize: '0.84rem',
-                    fontWeight: 600,
-                    whiteSpace: 'nowrap',
-                    cursor: 'pointer',
-                    transition: 'background-color 160ms ease, color 160ms ease',
-                  }}
-                >
-                  {tab.label}
-                </button>
-              );
-            })}
-          </div>
         </div>
 
         {/* Highlighted Major Showcase Cards (Clean White Surface on Blue-Tinted Canvas) */}
         <div style={{ display: 'grid', gap: 'clamp(1.75rem, 3.5vw, 2.5rem)' }}>
-          {visibleMajors.map((jurusan) => {
-            const origIndex = JURUSAN_LIST.findIndex((item) => item.id === jurusan.id);
+          {JURUSAN_LIST.map((jurusan, origIndex) => {
             const isImageLeft = origIndex % 2 === 1;
             const certText = stripLeadingEmoji(jurusan.certBadge || 'Standar Kompetensi BNSP');
             const employmentText = stripLeadingEmoji(jurusan.employmentRate || '94% Siap Kerja');

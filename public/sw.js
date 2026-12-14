@@ -7,7 +7,7 @@
    - Cache-First only for hashed production /assets/ and static icons/images
    ============================================================ */
 
-const CACHE_NAME = 'sia-smk-mu4ra-v13';
+const CACHE_NAME = 'sia-smk-mu4ra-v14';
 
 const STATIC_ASSETS = [
   '/manifest.json',

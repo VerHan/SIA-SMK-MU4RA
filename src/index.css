@@ -1338,13 +1338,29 @@ h6 {
   }
 }
 
+@keyframes profilWelcomeFade {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.profil-welcome-enter {
+  animation: profilWelcomeFade 420ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .sia-client-root *,
   .sia-client-root *::before,
   .sia-client-root *::after,
   .public-hero-stage *,
   .public-hero-stage *::before,
-  .public-hero-stage *::after {
+  .public-hero-stage *::after,
+  .profil-welcome-enter {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
