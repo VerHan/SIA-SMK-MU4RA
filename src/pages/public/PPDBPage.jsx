@@ -1,7 +1,9 @@
 /* ============================================================
-   PPDBPage.jsx — Formulir Pendaftaran Siswa Baru (Satu Pintu)
-   Minimalist, teen-friendly, anti-AI-slop, auto-download PDF,
-   one-time QR packet, zero NIK/NISN/Email friction.
+   PPDBPage.jsx — Formulir Pendaftaran Siswa Baru (4-Step Wizard)
+   Clean minimalist, spacious step-by-step flow ("Next / Kembali"),
+   unified typography across all steps, highlighted step cards,
+   encouraging teen-friendly guidance, no upfront fee pressure,
+   auto-download PDF & one-time QR packet on completion.
    ============================================================ */
 
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -10,23 +12,53 @@ import {
   buildCommitteeWhatsappUrl,
   buildWhatsappReminderUrl,
   downloadPpdbPacketPdf,
-  formatRupiah,
 } from '../../utils/ppdbPacketPdf';
 import PpdbDocumentSheet from '../../components/shared/PpdbDocumentSheet';
 import ppdbFormIllustration from '../../assets/images/ppdb_student_form_1797248494120.jpg';
 import ppdbSuccessIllustration from '../../assets/images/ppdb_student_success_v2_1797248520688.jpg';
 
 const MAJOR_DESCRIPTIONS = {
-  TKR: 'Perawatan mesin, kelistrikan, dan servis kendaraan ringan roda empat.',
-  TSM: 'Servis motor injeksi, sistem kelistrikan, dan teknologi sepeda motor.',
-  TITL: 'Instalasi listrik bangunan, otomasi industri, dan sistem tenaga.',
-  DKV: 'Desain grafis, fotografi, video kreatif, dan branding digital.',
+  TKR: 'Belajar perawatan mesin, kelistrikan, dan servis mobil modern bersama teknisi berpengalaman.',
+  TSM: 'Menguasai servis motor injeksi, kelistrikan, dan teknologi sepeda motor masa kini.',
+  TITL: 'Ahli instalasi listrik bangunan, otomasi industri, dan sistem tenaga listrik aman.',
+  DKV: 'Berkarya lewat desain grafis, fotografi, video kreatif, dan branding digital.',
 };
 
 const TRACK_OPTIONS = [
-  { value: 'Reguler', label: 'Reguler', hint: 'Jalur umum untuk seluruh lulusan SMP / MTs.' },
-  { value: 'Prestasi', label: 'Prestasi', hint: 'Memiliki piagam lomba akademik, olahraga, atau seni.' },
-  { value: 'Beasiswa', label: 'Beasiswa / KIP', hint: 'Pemegang kartu KIP, PKH, atau surat keterangan tidak mampu.' },
+  { value: 'Reguler', label: 'Jalur Reguler', hint: 'Untuk semua lulusan SMP / MTs.' },
+  { value: 'Prestasi', label: 'Jalur Prestasi', hint: 'Punya piagam lomba akademik, olahraga, atau seni.' },
+  { value: 'Beasiswa', label: 'Jalur Beasiswa / KIP', hint: 'Pemegang kartu KIP, PKH, atau surat keterangan tidak mampu.' },
+];
+
+const WIZARD_STEPS = [
+  {
+    num: 1,
+    shortLabel: 'Jurusan',
+    title: 'Pilih Program Keahlian & Jalur',
+    description:
+      'Pilih jurusan yang paling kamu minati dan sesuai cita-citamu. Tidak perlu ragu, semua jurusan siap membekalimu dengan keterampilan praktik langsung!',
+  },
+  {
+    num: 2,
+    shortLabel: 'Data Diri',
+    title: 'Lengkapi Data Dirimu',
+    description:
+      'Yuk tulis nama lengkap, jenis kelamin, dan sekolah asalmu dengan benar. Tenang saja, kamu belum perlu menyiapkan NIK atau NISN di tahap ini.',
+  },
+  {
+    num: 3,
+    shortLabel: 'Kontak',
+    title: 'Nomor WhatsApp & Alamat Rumah',
+    description:
+      'Masukkan nomor WhatsApp yang aktif ya, agar Panitia mudah menghubungi dan mengirim info penting seputar daftar ulang untukmu dan orang tuamu.',
+  },
+  {
+    num: 4,
+    shortLabel: 'Kirim',
+    title: 'Cek Kembali & Kirim Pendaftaran',
+    description:
+      'Satu langkah terakhir! Periksa kembali semua datamu di bawah ini supaya tidak ada yang salah ketik, lalu kirim pendaftaranmu.',
+  },
 ];
 
 const INITIAL_FORM = {
@@ -42,6 +74,7 @@ const INITIAL_FORM = {
   website: '', // honeypot anti-bot
 };
 
+/* --- Minimalist Modern Thin-Stroke Icons (Functional Only) --- */
 function DownloadIcon() {
   return (
     <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -72,44 +105,130 @@ function ShareNoteIcon() {
 
 function CheckIcon() {
   return (
-    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.25" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.25" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       <polyline points="20 6 9 17 4 12" />
     </svg>
   );
 }
 
+function ArrowRightIcon() {
+  return (
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <line x1="5" y1="12" x2="19" y2="12" />
+      <polyline points="12 5 19 12 12 19" />
+    </svg>
+  );
+}
+
+function ArrowLeftIcon() {
+  return (
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <line x1="19" y1="12" x2="5" y2="12" />
+      <polyline points="12 19 5 12 12 5" />
+    </svg>
+  );
+}
+
+/* --- Unified Typography & Field Tokens (100% Consistent Across All Steps) --- */
+const stepOverlineStyle = {
+  fontSize: '0.78rem',
+  fontWeight: 700,
+  color: '#1D4ED8',
+  letterSpacing: '0.08em',
+  textTransform: 'uppercase',
+  marginBottom: '6px',
+};
+
+const stepHeadingStyle = {
+  margin: '0 0 8px',
+  fontSize: 'clamp(1.35rem, 2.6vw, 1.7rem)',
+  fontWeight: 800,
+  color: '#0F254A',
+  letterSpacing: '-0.025em',
+  lineHeight: 1.25,
+};
+
+const stepDescStyle = {
+  margin: 0,
+  fontSize: '0.95rem',
+  color: '#475569',
+  lineHeight: 1.65,
+};
+
+const fieldLabelStyle = {
+  display: 'block',
+  fontSize: '0.92rem',
+  fontWeight: 700,
+  color: '#0F172A',
+  marginBottom: '7px',
+};
+
+const fieldHintStyle = {
+  fontSize: '0.8rem',
+  color: '#64748B',
+  marginTop: '6px',
+  lineHeight: 1.45,
+};
+
 const inputBaseStyle = {
   width: '100%',
-  minHeight: '48px',
-  padding: '12px 14px',
+  minHeight: '50px',
+  padding: '12px 15px',
   borderRadius: '10px',
-  border: '1px solid #CBD5E1',
+  border: '1.5px solid #CBD5E1',
   background: '#FFFFFF',
   color: '#0F172A',
   fontSize: '16px',
-  lineHeight: 1.4,
+  lineHeight: 1.45,
   outline: 'none',
   transition: 'border-color 150ms ease, box-shadow 150ms ease',
 };
 
-const labelBaseStyle = {
-  display: 'block',
-  fontSize: '0.875rem',
+const primaryBtnStyle = {
+  minHeight: '50px',
+  padding: '0 24px',
+  borderRadius: '10px',
+  background: '#1D4ED8',
+  color: '#FFFFFF',
+  border: '1px solid #1D4ED8',
+  fontSize: '0.95rem',
+  fontWeight: 700,
+  display: 'inline-flex',
+  alignItems: 'center',
+  justifyContent: 'center',
+  gap: '8px',
+  cursor: 'pointer',
+};
+
+const secondaryBtnStyle = {
+  minHeight: '50px',
+  padding: '0 20px',
+  borderRadius: '10px',
+  background: '#FFFFFF',
+  color: '#334155',
+  border: '1px solid #CBD5E1',
+  fontSize: '0.95rem',
   fontWeight: 600,
-  color: '#1E293B',
-  marginBottom: '6px',
+  display: 'inline-flex',
+  alignItems: 'center',
+  justifyContent: 'center',
+  gap: '8px',
+  cursor: 'pointer',
 };
 
 export default function PPDBPage() {
   const [config, setConfig] = useState(null);
   const [loadingConfig, setLoadingConfig] = useState(true);
+  const [currentStep, setCurrentStep] = useState(1);
   const [form, setForm] = useState(INITIAL_FORM);
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
   const [submittedPacket, setSubmittedPacket] = useState(null);
-  const [autoDownloadState, setAutoDownloadState] = useState('idle'); // idle | downloading | done | failed
+  const [autoDownloadState, setAutoDownloadState] = useState('idle');
   const [hasSavedPacket, setHasSavedPacket] = useState(false);
   const [confirmReset, setConfirmReset] = useState(false);
+
+  const wizardTopRef = useRef(null);
   const autoDownloadTimerRef = useRef(null);
 
   const loadConfig = async () => {
@@ -128,7 +247,7 @@ export default function PPDBPage() {
     };
   }, []);
 
-  // Warn student before closing tab if they registered but haven't confirmed saving
+  // Warn student before leaving tab if they registered but haven't saved yet
   useEffect(() => {
     if (!submittedPacket || hasSavedPacket) return undefined;
     const handleBeforeUnload = (event) => {
@@ -141,23 +260,16 @@ export default function PPDBPage() {
 
   const majorsList = useMemo(() => {
     const map = config?.ppdbFeesByMajor || {
-      TKR: { majorCode: 'TKR', majorName: 'Teknik Kendaraan Ringan', items: [], paymentNote: '' },
-      TSM: { majorCode: 'TSM', majorName: 'Teknik Sepeda Motor', items: [], paymentNote: '' },
-      TITL: { majorCode: 'TITL', majorName: 'Teknik Instalasi Tenaga Listrik', items: [], paymentNote: '' },
-      DKV: { majorCode: 'DKV', majorName: 'Desain Komunikasi Visual', items: [], paymentNote: '' },
+      TKR: { majorCode: 'TKR', majorName: 'Teknik Kendaraan Ringan' },
+      TSM: { majorCode: 'TSM', majorName: 'Teknik Sepeda Motor' },
+      TITL: { majorCode: 'TITL', majorName: 'Teknik Instalasi Tenaga Listrik' },
+      DKV: { majorCode: 'DKV', majorName: 'Desain Komunikasi Visual' },
     };
-    return Object.entries(map).map(([code, data]) => {
-      const items = Array.isArray(data?.items) ? data.items : [];
-      const totalAmount = items.reduce((sum, item) => sum + (Number(item.amount) || 0), 0);
-      return {
-        code,
-        name: data?.majorName || code,
-        description: MAJOR_DESCRIPTIONS[code] || '',
-        items,
-        paymentNote: data?.paymentNote || '',
-        totalAmount,
-      };
-    });
+    return Object.entries(map).map(([code, data]) => ({
+      code,
+      name: data?.majorName || code,
+      description: MAJOR_DESCRIPTIONS[code] || '',
+    }));
   }, [config]);
 
   const selectedMajor = useMemo(
@@ -165,9 +277,88 @@ export default function PPDBPage() {
     [majorsList, form.majorChoice]
   );
 
+  const activeStepMeta = WIZARD_STEPS[currentStep - 1] || WIZARD_STEPS[0];
+
   const updateField = (field, value) => {
     setForm((prev) => ({ ...prev, [field]: value }));
     if (errorMsg) setErrorMsg('');
+  };
+
+  const scrollToWizardTop = () => {
+    if (wizardTopRef.current) {
+      const top = wizardTopRef.current.getBoundingClientRect().top + window.scrollY - 84;
+      window.scrollTo({ top: Math.max(0, top), behavior: 'smooth' });
+    }
+  };
+
+  const validateStep = (stepNumber) => {
+    if (stepNumber === 1) {
+      if (!form.majorChoice) return 'Silakan pilih salah satu jurusan yang kamu inginkan.';
+      if (!form.track) return 'Silakan pilih jalur pendaftaran terlebih dahulu.';
+      return '';
+    }
+    if (stepNumber === 2) {
+      if (form.name.trim().length < 3) {
+        return 'Yuk tulis nama lengkapmu minimal 3 huruf sesuai Ijazah atau Kartu Keluarga.';
+      }
+      if (form.schoolOrigin.trim().length < 3) {
+        return 'Tuliskan nama sekolah asalmu (SMP / MTs) dengan jelas.';
+      }
+      return '';
+    }
+    if (stepNumber === 3) {
+      const studentDigits = form.phoneStudent.replace(/[^\d]/g, '');
+      const parentDigits = form.phoneParent.replace(/[^\d]/g, '');
+      if (studentDigits.length < 9) {
+        return 'Pastikan nomor WhatsApp kamu sudah lengkap (minimal 9 digit angka).';
+      }
+      if (parentDigits.length < 9) {
+        return 'Pastikan nomor WhatsApp orang tua / wali sudah lengkap (minimal 9 digit angka).';
+      }
+      if (form.address.trim().length < 6) {
+        return 'Tuliskan alamat rumah singkat (minimal nama desa dan kecamatan).';
+      }
+      return '';
+    }
+    return '';
+  };
+
+  const handleNextStep = () => {
+    const stepErr = validateStep(currentStep);
+    if (stepErr) {
+      setErrorMsg(stepErr);
+      return;
+    }
+    setErrorMsg('');
+    setCurrentStep((prev) => Math.min(WIZARD_STEPS.length, prev + 1));
+    scrollToWizardTop();
+  };
+
+  const handlePrevStep = () => {
+    setErrorMsg('');
+    setCurrentStep((prev) => Math.max(1, prev - 1));
+    scrollToWizardTop();
+  };
+
+  const handleJumpToStep = (targetStep) => {
+    if (targetStep === currentStep) return;
+    if (targetStep < currentStep) {
+      setErrorMsg('');
+      setCurrentStep(targetStep);
+      scrollToWizardTop();
+      return;
+    }
+    // Validate intermediate steps when jumping forward
+    for (let s = currentStep; s < targetStep; s += 1) {
+      const err = validateStep(s);
+      if (err) {
+        setErrorMsg(err);
+        return;
+      }
+    }
+    setErrorMsg('');
+    setCurrentStep(targetStep);
+    scrollToWizardTop();
   };
 
   const triggerPdfDownload = async (packet, isAuto = false) => {
@@ -189,26 +380,24 @@ export default function PPDBPage() {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    setErrorMsg('');
+    if (currentStep < 4) {
+      handleNextStep();
+      return;
+    }
 
-    if (form.name.trim().length < 3) {
-      setErrorMsg('Tuliskan nama lengkap calon siswa minimal 3 huruf.');
-      return;
+    setErrorMsg('');
+    for (let s = 1; s <= 3; s += 1) {
+      const err = validateStep(s);
+      if (err) {
+        setCurrentStep(s);
+        setErrorMsg(err);
+        scrollToWizardTop();
+        return;
+      }
     }
-    if (form.schoolOrigin.trim().length < 3) {
-      setErrorMsg('Tuliskan asal sekolah (SMP / MTs) dengan jelas.');
-      return;
-    }
-    if (form.phoneStudent.trim().length < 9 || form.phoneParent.trim().length < 9) {
-      setErrorMsg('Pastikan nomor WhatsApp siswa dan orang tua sudah lengkap.');
-      return;
-    }
-    if (form.address.trim().length < 6) {
-      setErrorMsg('Tuliskan alamat rumah singkat (minimal nama desa dan kecamatan).');
-      return;
-    }
+
     if (!form.challengeAnswer.trim()) {
-      setErrorMsg('Jawab pertanyaan hitung sederhana di bagian bawah formulir terlebih dahulu.');
+      setErrorMsg('Jawab pertanyaan hitung sederhana di bawah dulu sebelum mengirim formulir.');
       return;
     }
 
@@ -258,7 +447,6 @@ export default function PPDBPage() {
     setAutoDownloadState('downloading');
     window.scrollTo({ top: 0, behavior: 'smooth' });
 
-    // Auto-download real PDF packet so students never lose their barcode
     autoDownloadTimerRef.current = setTimeout(() => {
       triggerPdfDownload(packet, true);
     }, 650);
@@ -270,6 +458,7 @@ export default function PPDBPage() {
     setConfirmReset(false);
     setAutoDownloadState('idle');
     setErrorMsg('');
+    setCurrentStep(1);
     setForm(INITIAL_FORM);
     loadConfig();
     window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -293,7 +482,6 @@ export default function PPDBPage() {
     return (
       <div style={{ background: '#F8FAFC', minHeight: '85vh', padding: 'clamp(2rem, 4vw, 3.5rem) 1rem 4.5rem' }}>
         <div style={{ maxWidth: '880px', margin: '0 auto' }}>
-          {/* Guided Success Header Card (hidden on print) */}
           <div
             className="ppdb-no-print"
             style={{
@@ -313,18 +501,7 @@ export default function PPDBPage() {
               }}
             >
               <div>
-                <div
-                  style={{
-                    fontSize: '0.75rem',
-                    fontWeight: 700,
-                    color: '#1D4ED8',
-                    letterSpacing: '0.08em',
-                    textTransform: 'uppercase',
-                    marginBottom: '8px',
-                  }}
-                >
-                  Pendaftaran Berhasil Tercatat
-                </div>
+                <div style={stepOverlineStyle}>Pendaftaran Berhasil Tercatat</div>
                 <h1
                   style={{
                     margin: '0 0 10px',
@@ -337,28 +514,27 @@ export default function PPDBPage() {
                 >
                   Selamat, {submittedPacket.record.name}
                 </h1>
-                <p style={{ margin: '0 0 16px', fontSize: '0.94rem', color: '#475569', lineHeight: 1.65 }}>
-                  Data pendaftaranmu sudah masuk ke database sekolah. Simpan nomor pendaftaran dan file berkas PDF di bawah ini untuk daftar ulang.
+                <p style={{ margin: '0 0 16px', fontSize: '0.95rem', color: '#475569', lineHeight: 1.65 }}>
+                  Datamu sudah masuk ke database sekolah. Bukti pendaftaran, surat penerimaan, dan rincian biaya jurusanmu sudah siap di bawah ini.
                 </p>
 
-                {/* Registration Number Strip */}
                 <div
                   style={{
-                    background: '#F8FAFC',
-                    border: '1px solid #DBEAFE',
+                    background: '#EFF6FF',
+                    border: '1px solid #BFDBFE',
                     borderRadius: '12px',
                     padding: '14px 16px',
                     marginBottom: '14px',
                   }}
                 >
-                  <div style={{ fontSize: '0.75rem', color: '#64748B', fontWeight: 600 }}>
+                  <div style={{ fontSize: '0.78rem', color: '#1E40AF', fontWeight: 600 }}>
                     Nomor Pendaftaran Kamu
                   </div>
                   <div
                     style={{
                       fontSize: '1.65rem',
                       fontWeight: 800,
-                      color: '#1D4ED8',
+                      color: '#0F254A',
                       fontFamily: 'monospace',
                       fontVariantNumeric: 'tabular-nums',
                       letterSpacing: '0.03em',
@@ -369,8 +545,13 @@ export default function PPDBPage() {
                   </div>
                 </div>
 
-                {/* Auto-Download Feedback */}
-                <div style={{ fontSize: '0.84rem', color: autoDownloadState === 'failed' ? '#B45309' : '#0F766E', fontWeight: 600 }}>
+                <div
+                  style={{
+                    fontSize: '0.86rem',
+                    color: autoDownloadState === 'failed' ? '#B45309' : '#0F766E',
+                    fontWeight: 600,
+                  }}
+                >
                   {autoDownloadState === 'downloading' && 'Berkas PDF resmi sedang diunduh otomatis ke perangkatmu...'}
                   {autoDownloadState === 'done' && 'Berkas PDF resmi sudah terunduh otomatis. Cek folder Unduhan (Downloads) di HP atau laptopmu.'}
                   {autoDownloadState === 'failed' && 'Unduhan otomatis diblokir browser. Tekan tombol "Unduh Berkas PDF" di bawah untuk menyimpan berkas.'}
@@ -391,7 +572,6 @@ export default function PPDBPage() {
               </div>
             </div>
 
-            {/* One-Time Privacy Warning */}
             <div
               role="note"
               style={{
@@ -401,7 +581,7 @@ export default function PPDBPage() {
                 border: '1px solid #FDE68A',
                 borderLeft: '4px solid #D97706',
                 borderRadius: '10px',
-                fontSize: '0.86rem',
+                fontSize: '0.88rem',
                 color: '#78350F',
                 lineHeight: 1.6,
               }}
@@ -412,32 +592,11 @@ export default function PPDBPage() {
               Demi menjaga privasi datamu, QR barcode dan halaman berkas ini hanya muncul satu kali setelah mendaftar (QR aktif 30 menit untuk diunduh dari HP lain). Jika lupa menyimpan atau belum sempat mencetak, cukup ingat <strong>Nomor Pendaftaran</strong> atau <strong>Nama Lengkapmu</strong> — Panitia di sekolah bisa mencetakkan salinan resmi kapan saja.
             </div>
 
-            {/* Primary & Secondary Action Bar */}
-            <div
-              style={{
-                marginTop: '20px',
-                display: 'flex',
-                flexWrap: 'wrap',
-                gap: '10px',
-              }}
-            >
+            <div style={{ marginTop: '20px', display: 'flex', flexWrap: 'wrap', gap: '10px' }}>
               <button
                 type="button"
                 onClick={() => triggerPdfDownload(submittedPacket, false)}
-                style={{
-                  minHeight: '48px',
-                  padding: '0 22px',
-                  borderRadius: '10px',
-                  background: '#1D4ED8',
-                  color: '#FFFFFF',
-                  border: '1px solid #1D4ED8',
-                  fontSize: '0.92rem',
-                  fontWeight: 700,
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: '8px',
-                  cursor: 'pointer',
-                }}
+                style={primaryBtnStyle}
               >
                 <DownloadIcon />
                 Unduh Berkas PDF
@@ -449,20 +608,7 @@ export default function PPDBPage() {
                   setHasSavedPacket(true);
                   window.print();
                 }}
-                style={{
-                  minHeight: '48px',
-                  padding: '0 20px',
-                  borderRadius: '10px',
-                  background: '#FFFFFF',
-                  color: '#0F254A',
-                  border: '1px solid #CBD5E1',
-                  fontSize: '0.92rem',
-                  fontWeight: 600,
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: '8px',
-                  cursor: 'pointer',
-                }}
+                style={secondaryBtnStyle}
               >
                 <PrintIcon />
                 Cetak Dokumen
@@ -474,17 +620,9 @@ export default function PPDBPage() {
                 rel="noopener noreferrer"
                 onClick={() => setHasSavedPacket(true)}
                 style={{
-                  minHeight: '48px',
-                  padding: '0 20px',
-                  borderRadius: '10px',
-                  background: '#FFFFFF',
+                  ...secondaryBtnStyle,
                   color: '#0F766E',
-                  border: '1px solid #99F6E4',
-                  fontSize: '0.92rem',
-                  fontWeight: 600,
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: '8px',
+                  borderColor: '#99F6E4',
                   textDecoration: 'none',
                 }}
               >
@@ -494,7 +632,6 @@ export default function PPDBPage() {
             </div>
           </div>
 
-          {/* Unified Official Printable A4 Document Sheet */}
           <PpdbDocumentSheet
             record={submittedPacket.record}
             feeBreakdown={submittedPacket.feeBreakdown}
@@ -502,7 +639,6 @@ export default function PPDBPage() {
             packetToken={submittedPacket.packetToken}
           />
 
-          {/* Safe Reset Bar */}
           <div
             className="ppdb-no-print"
             style={{
@@ -518,16 +654,7 @@ export default function PPDBPage() {
               <button
                 type="button"
                 onClick={() => setConfirmReset(true)}
-                style={{
-                  fontSize: '0.88rem',
-                  fontWeight: 600,
-                  color: '#475569',
-                  padding: '10px 14px',
-                  borderRadius: '8px',
-                  border: '1px solid #CBD5E1',
-                  background: '#FFFFFF',
-                  cursor: 'pointer',
-                }}
+                style={{ ...secondaryBtnStyle, minHeight: '42px', fontSize: '0.88rem' }}
               >
                 Daftarkan Siswa Lain
               </button>
@@ -542,7 +669,7 @@ export default function PPDBPage() {
                   border: '1px solid #FDE68A',
                   borderRadius: '10px',
                   padding: '10px 14px',
-                  fontSize: '0.85rem',
+                  fontSize: '0.86rem',
                   color: '#78350F',
                 }}
               >
@@ -556,7 +683,7 @@ export default function PPDBPage() {
                     background: '#1D4ED8',
                     color: '#FFFFFF',
                     fontWeight: 600,
-                    fontSize: '0.82rem',
+                    fontSize: '0.84rem',
                     cursor: 'pointer',
                   }}
                 >
@@ -571,7 +698,7 @@ export default function PPDBPage() {
                     background: '#F1F5F9',
                     color: '#475569',
                     fontWeight: 600,
-                    fontSize: '0.82rem',
+                    fontSize: '0.84rem',
                     cursor: 'pointer',
                   }}
                 >
@@ -585,7 +712,7 @@ export default function PPDBPage() {
                 href={committeeWaUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                style={{ fontSize: '0.86rem', color: '#1D4ED8', fontWeight: 600 }}
+                style={{ fontSize: '0.88rem', color: '#1D4ED8', fontWeight: 600 }}
               >
                 Ada kendala? Hubungi Panitia PPDB
               </a>
@@ -597,101 +724,57 @@ export default function PPDBPage() {
   }
 
   // ============================================================
-  // VIEW 2: MAIN PUBLIC REGISTRATION PAGE (CLEAN MINIMALIST)
+  // VIEW 2: SPACIOUS 4-STEP REGISTRATION WIZARD
   // ============================================================
+  const progressPercent = (currentStep / WIZARD_STEPS.length) * 100;
+
   return (
     <div style={{ background: '#F8FAFC', minHeight: '85vh', paddingBottom: '5rem' }}>
-      {/* Clean Asymmetric Hero Band */}
+      {/* Clean Welcoming Hero Band (No Fee Pressure Upfront) */}
       <section
         style={{
           background: '#FFFFFF',
           borderBottom: '1px solid #E2E8F0',
-          padding: 'clamp(2.25rem, 5vw, 3.75rem) 1rem',
+          padding: 'clamp(1.75rem, 4vw, 3rem) 1rem',
         }}
       >
         <div
           style={{
-            maxWidth: '1040px',
+            maxWidth: '960px',
             margin: '0 auto',
             display: 'grid',
-            gridTemplateColumns: 'repeat(auto-fit, minmax(290px, 1fr))',
-            gap: 'clamp(1.75rem, 4vw, 3.5rem)',
+            gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))',
+            gap: 'clamp(1.5rem, 4vw, 3rem)',
             alignItems: 'center',
           }}
         >
           <div>
-            <div
-              style={{
-                fontSize: '0.75rem',
-                fontWeight: 700,
-                color: '#1D4ED8',
-                letterSpacing: '0.1em',
-                textTransform: 'uppercase',
-                marginBottom: '10px',
-              }}
-            >
+            <div style={stepOverlineStyle}>
               PPDB Tahun Ajaran {config?.ppdbYear || '2026/2027'}
             </div>
             <h1
               style={{
-                margin: '0 0 14px',
-                fontSize: 'clamp(1.85rem, 3.8vw, 2.65rem)',
+                margin: '0 0 12px',
+                fontSize: 'clamp(1.75rem, 3.6vw, 2.45rem)',
                 fontWeight: 800,
                 color: '#0F254A',
                 letterSpacing: '-0.03em',
-                lineHeight: 1.15,
+                lineHeight: 1.18,
               }}
             >
-              Daftar Mudah di SMK Muhammadiyah 04 Bangsri
+              Langkah Awal Menuju Masa Depanmu di SMK Muhammadiyah 04 Bangsri
             </h1>
             <p
               style={{
-                margin: '0 0 26px',
+                margin: 0,
                 fontSize: '0.98rem',
                 color: '#475569',
                 lineHeight: 1.7,
-                maxWidth: '520px',
+                maxWidth: '500px',
               }}
             >
-              Isi data dasar dalam 2 menit tanpa perlu siapkan NIK atau NISN dulu. Setelah kirim, bukti pendaftaran, surat penerimaan, dan rincian biaya langsung terunduh otomatis.
+              Pendaftaran sangat mudah dan dipandu langkah demi langkah. Cukup isi data dasar dalam 2 menit — tidak perlu NIK atau NISN dulu.
             </p>
-
-            {/* Clean Typographic 3-Step Guide (No Card Clutter) */}
-            <div
-              style={{
-                display: 'grid',
-                gridTemplateColumns: 'repeat(3, minmax(0, 1fr))',
-                gap: '14px',
-                paddingTop: '18px',
-                borderTop: '1px solid #E2E8F0',
-              }}
-            >
-              {[
-                { num: '01', title: 'Isi Data Ringkas', desc: 'Nama, jurusan, sekolah asal & kontak WA.' },
-                { num: '02', title: 'Terima Berkas PDF', desc: 'Bukti QR & rincian biaya otomatis tersimpan.' },
-                { num: '03', title: 'Daftar Ulang', desc: 'Bawa bukti ke sekolah; data resmi dibantu Panitia.' },
-              ].map((step) => (
-                <div key={step.num}>
-                  <div
-                    style={{
-                      fontSize: '0.78rem',
-                      fontWeight: 800,
-                      color: '#1D4ED8',
-                      fontVariantNumeric: 'tabular-nums',
-                      marginBottom: '4px',
-                    }}
-                  >
-                    {step.num}
-                  </div>
-                  <div style={{ fontSize: '0.86rem', fontWeight: 700, color: '#0F172A', marginBottom: '3px' }}>
-                    {step.title}
-                  </div>
-                  <div style={{ fontSize: '0.78rem', color: '#64748B', lineHeight: 1.45 }}>
-                    {step.desc}
-                  </div>
-                </div>
-              ))}
-            </div>
           </div>
 
           <div style={{ display: 'flex', justifyContent: 'center' }}>
@@ -700,7 +783,7 @@ export default function PPDBPage() {
               alt="Ilustrasi siswa mengisi formulir pendaftaran online"
               style={{
                 width: '100%',
-                maxWidth: '400px',
+                maxWidth: '340px',
                 borderRadius: '14px',
                 objectFit: 'contain',
               }}
@@ -709,21 +792,28 @@ export default function PPDBPage() {
         </div>
       </section>
 
-      {/* Main Content Container */}
-      <div style={{ maxWidth: '840px', margin: 'clamp(1.75rem, 3.5vw, 2.75rem) auto 0', padding: '0 1rem' }}>
+      {/* Main Stepped Wizard Container */}
+      <div
+        ref={wizardTopRef}
+        style={{
+          maxWidth: '760px',
+          margin: 'clamp(1.75rem, 3.5vw, 2.5rem) auto 0',
+          padding: '0 1rem',
+        }}
+      >
         {loadingConfig ? (
           <div
             style={{
               background: '#FFFFFF',
               border: '1px solid #E2E8F0',
               borderRadius: '16px',
-              padding: '3rem 1.5rem',
+              padding: '3.25rem 1.5rem',
               textAlign: 'center',
               color: '#64748B',
-              fontSize: '0.94rem',
+              fontSize: '0.95rem',
             }}
           >
-            Memuat formulir dan rincian biaya pendaftaran...
+            Menyiapkan formulir pendaftaran...
           </div>
         ) : config && config.ppdbOpen === false ? (
           <div
@@ -735,33 +825,22 @@ export default function PPDBPage() {
               textAlign: 'center',
             }}
           >
-            <div style={{ fontSize: '0.78rem', fontWeight: 700, color: '#B45309', letterSpacing: '0.08em', textTransform: 'uppercase', marginBottom: '8px' }}>
+            <div style={{ ...stepOverlineStyle, color: '#B45309' }}>
               Pendaftaran Ditutup Sementara
             </div>
-            <h2 style={{ margin: '0 0 12px', fontSize: '1.45rem', fontWeight: 800, color: '#0F254A' }}>
+            <h2 style={{ ...stepHeadingStyle, textAlign: 'center' }}>
               Formulir PPDB Online Sedang Tidak Dibuka
             </h2>
-            <p style={{ margin: '0 auto 24px', maxWidth: '520px', fontSize: '0.95rem', color: '#475569', lineHeight: 1.65 }}>
-              {config.ppdbClosedMessage || 'Pendaftaran PPDB online sedang ditutup sementara. Silakan hubungi Panitia PPDB sekolah untuk informasi gelombang berikutnya.'}
+            <p style={{ ...stepDescStyle, maxWidth: '500px', margin: '0 auto 24px' }}>
+              {config.ppdbClosedMessage ||
+                'Pendaftaran PPDB online sedang ditutup sementara. Silakan hubungi Panitia PPDB sekolah untuk informasi gelombang berikutnya.'}
             </p>
             {committeeWaUrl && (
               <a
                 href={committeeWaUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                style={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: '8px',
-                  minHeight: '48px',
-                  padding: '0 24px',
-                  borderRadius: '10px',
-                  background: '#1D4ED8',
-                  color: '#FFFFFF',
-                  fontWeight: 700,
-                  fontSize: '0.92rem',
-                  textDecoration: 'none',
-                }}
+                style={{ ...primaryBtnStyle, textDecoration: 'none' }}
               >
                 <ShareNoteIcon />
                 Hubungi Panitia via WhatsApp
@@ -769,474 +848,667 @@ export default function PPDBPage() {
             )}
           </div>
         ) : (
-          <form
-            onSubmit={handleSubmit}
-            style={{
-              background: '#FFFFFF',
-              border: '1px solid #E2E8F0',
-              borderRadius: '16px',
-              padding: 'clamp(1.5rem, 4vw, 2.5rem)',
-            }}
-          >
-            {/* Error Banner */}
-            {errorMsg && (
-              <div
-                role="alert"
-                style={{
-                  marginBottom: '24px',
-                  padding: '14px 16px',
-                  background: '#FEF2F2',
-                  border: '1px solid #FECACA',
-                  borderLeft: '4px solid #DC2626',
-                  borderRadius: '10px',
-                  color: '#991B1B',
-                  fontSize: '0.9rem',
-                  lineHeight: 1.55,
-                }}
-              >
-                {errorMsg}
-              </div>
-            )}
-
-            {/* Hidden Honeypot Anti-Bot Field */}
-            <div style={{ position: 'absolute', left: '-9999px', width: '1px', height: '1px', overflow: 'hidden' }} aria-hidden="true">
-              <label htmlFor="ppdb-website">Website</label>
-              <input
-                id="ppdb-website"
-                type="text"
-                name="website"
-                tabIndex={-1}
-                autoComplete="off"
-                value={form.website}
-                onChange={(e) => updateField('website', e.target.value)}
-              />
-            </div>
-
-            {/* ── BAGIAN 1: PILIH JURUSAN & JALUR ── */}
-            <div style={{ marginBottom: '32px' }}>
-              <div style={{ display: 'flex', alignItems: 'baseline', gap: '10px', marginBottom: '6px' }}>
-                <span style={{ fontSize: '0.8rem', fontWeight: 800, color: '#1D4ED8', fontVariantNumeric: 'tabular-nums' }}>01</span>
-                <h2 style={{ margin: 0, fontSize: '1.12rem', fontWeight: 800, color: '#0F254A' }}>
-                  Pilih Program Keahlian & Jalur
-                </h2>
-              </div>
-              <p style={{ margin: '0 0 16px', fontSize: '0.86rem', color: '#64748B' }}>
-                Klik salah satu jurusan di bawah ini. Rincian biaya akan menyesuaikan jurusan pilihanmu.
-              </p>
-
+          <div>
+            {/* Clean Step Progress Bar */}
+            <div style={{ marginBottom: '20px' }}>
               <div
                 style={{
                   display: 'grid',
-                  gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))',
-                  gap: '12px',
-                  marginBottom: '20px',
+                  gridTemplateColumns: 'repeat(4, minmax(0, 1fr))',
+                  gap: '8px',
+                  marginBottom: '10px',
                 }}
               >
-                {majorsList.map((major) => {
-                  const selected = form.majorChoice === major.code;
+                {WIZARD_STEPS.map((step) => {
+                  const isActive = step.num === currentStep;
+                  const isCompleted = step.num < currentStep;
                   return (
                     <button
-                      key={major.code}
+                      key={step.num}
                       type="button"
-                      onClick={() => updateField('majorChoice', major.code)}
-                      aria-pressed={selected}
+                      onClick={() => handleJumpToStep(step.num)}
+                      aria-current={isActive ? 'step' : undefined}
                       style={{
-                        textAlign: 'left',
-                        padding: '16px',
-                        borderRadius: '12px',
-                        border: selected ? '2px solid #1D4ED8' : '1px solid #CBD5E1',
-                        background: selected ? '#EFF6FF' : '#FFFFFF',
-                        cursor: 'pointer',
                         display: 'flex',
-                        flexDirection: 'column',
-                        justifyContent: 'space-between',
-                        gap: '10px',
-                        transition: 'border-color 150ms ease, background-color 150ms ease',
+                        alignItems: 'center',
+                        gap: '8px',
+                        padding: '8px 10px',
+                        borderRadius: '10px',
+                        border: isActive
+                          ? '1.5px solid #1D4ED8'
+                          : isCompleted
+                          ? '1px solid #BFDBFE'
+                          : '1px solid #E2E8F0',
+                        background: isActive
+                          ? '#EFF6FF'
+                          : isCompleted
+                          ? '#FFFFFF'
+                          : '#FFFFFF',
+                        cursor: 'pointer',
+                        textAlign: 'left',
                       }}
                     >
-                      <div>
-                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px' }}>
-                          <span
-                            style={{
-                              fontSize: '0.78rem',
-                              fontWeight: 800,
-                              color: selected ? '#1D4ED8' : '#475569',
-                              letterSpacing: '0.05em',
-                            }}
-                          >
-                            {major.code}
-                          </span>
-                          {selected && (
-                            <span
-                              style={{
-                                width: '22px',
-                                height: '22px',
-                                borderRadius: '999px',
-                                background: '#1D4ED8',
-                                color: '#FFFFFF',
-                                display: 'inline-flex',
-                                alignItems: 'center',
-                                justifyContent: 'center',
-                              }}
-                            >
-                              <CheckIcon />
-                            </span>
-                          )}
-                        </div>
-                        <div style={{ fontSize: '0.94rem', fontWeight: 700, color: '#0F172A', lineHeight: 1.3 }}>
-                          {major.name}
-                        </div>
-                        {major.description && (
-                          <div style={{ fontSize: '0.78rem', color: '#64748B', marginTop: '4px', lineHeight: 1.45 }}>
-                            {major.description}
-                          </div>
-                        )}
-                      </div>
-                      <div
+                      <span
                         style={{
-                          paddingTop: '8px',
-                          borderTop: selected ? '1px solid #BFDBFE' : '1px solid #F1F5F9',
-                          fontSize: '0.8rem',
-                          color: '#475569',
-                          display: 'flex',
-                          justifyContent: 'space-between',
+                          width: '24px',
+                          height: '24px',
+                          borderRadius: '999px',
+                          flexShrink: 0,
+                          display: 'inline-flex',
                           alignItems: 'center',
+                          justifyContent: 'center',
+                          fontSize: '0.78rem',
+                          fontWeight: 800,
+                          fontVariantNumeric: 'tabular-nums',
+                          background: isActive || isCompleted ? '#1D4ED8' : '#F1F5F9',
+                          color: isActive || isCompleted ? '#FFFFFF' : '#64748B',
                         }}
                       >
-                        <span>Estimasi biaya</span>
-                        <strong style={{ color: '#0F254A', fontVariantNumeric: 'tabular-nums' }}>
-                          {formatRupiah(major.totalAmount)}
-                        </strong>
-                      </div>
+                        {isCompleted ? <CheckIcon /> : step.num}
+                      </span>
+                      <span
+                        style={{
+                          fontSize: '0.82rem',
+                          fontWeight: isActive ? 800 : 600,
+                          color: isActive ? '#1D4ED8' : isCompleted ? '#0F254A' : '#64748B',
+                          whiteSpace: 'nowrap',
+                          overflow: 'hidden',
+                          textOverflow: 'ellipsis',
+                        }}
+                      >
+                        {step.shortLabel}
+                      </span>
                     </button>
                   );
                 })}
               </div>
 
-              {/* Track Selection */}
-              <div>
-                <label style={labelBaseStyle}>Jalur Pendaftaran</label>
-                <div
-                  style={{
-                    display: 'grid',
-                    gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))',
-                    gap: '10px',
-                  }}
-                >
-                  {TRACK_OPTIONS.map((t) => {
-                    const active = form.track === t.value;
-                    return (
-                      <button
-                        key={t.value}
-                        type="button"
-                        onClick={() => updateField('track', t.value)}
-                        aria-pressed={active}
-                        style={{
-                          textAlign: 'left',
-                          padding: '12px 14px',
-                          borderRadius: '10px',
-                          border: active ? '1.5px solid #1D4ED8' : '1px solid #CBD5E1',
-                          background: active ? '#EFF6FF' : '#FFFFFF',
-                          cursor: 'pointer',
-                        }}
-                      >
-                        <div style={{ fontSize: '0.88rem', fontWeight: 700, color: active ? '#1D4ED8' : '#0F172A' }}>
-                          {t.label}
-                        </div>
-                        <div style={{ fontSize: '0.76rem', color: '#64748B', marginTop: '2px', lineHeight: 1.4 }}>
-                          {t.hint}
-                        </div>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-            </div>
-
-            <hr style={{ border: 0, borderTop: '1px solid #E2E8F0', margin: '0 0 28px' }} />
-
-            {/* ── BAGIAN 2: DATA DIRI CALON SISWA ── */}
-            <div style={{ marginBottom: '32px' }}>
-              <div style={{ display: 'flex', alignItems: 'baseline', gap: '10px', marginBottom: '6px' }}>
-                <span style={{ fontSize: '0.8rem', fontWeight: 800, color: '#1D4ED8', fontVariantNumeric: 'tabular-nums' }}>02</span>
-                <h2 style={{ margin: 0, fontSize: '1.12rem', fontWeight: 800, color: '#0F254A' }}>
-                  Data Diri Calon Siswa
-                </h2>
-              </div>
-              <p style={{ margin: '0 0 18px', fontSize: '0.86rem', color: '#64748B' }}>
-                Tidak perlu memasukkan NIK atau NISN di sini. Data administrasi resmi akan dilengkapi bersama Panitia saat daftar ulang.
-              </p>
-
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: '16px' }}>
-                <div style={{ gridColumn: '1 / -1' }}>
-                  <label htmlFor="ppdb-name" style={labelBaseStyle}>Nama Lengkap *</label>
-                  <input
-                    id="ppdb-name"
-                    type="text"
-                    required
-                    value={form.name}
-                    onChange={(e) => updateField('name', e.target.value)}
-                    placeholder="Contoh: Ahmad Fauzi Pratama"
-                    style={inputBaseStyle}
-                  />
-                </div>
-
-                <div>
-                  <label style={labelBaseStyle}>Jenis Kelamin *</label>
-                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
-                    {[
-                      { val: 'L', label: 'Laki-laki' },
-                      { val: 'P', label: 'Perempuan' },
-                    ].map((opt) => {
-                      const active = form.gender === opt.val;
-                      return (
-                        <button
-                          key={opt.val}
-                          type="button"
-                          onClick={() => updateField('gender', opt.val)}
-                          aria-pressed={active}
-                          style={{
-                            minHeight: '48px',
-                            borderRadius: '10px',
-                            border: active ? '1.5px solid #1D4ED8' : '1px solid #CBD5E1',
-                            background: active ? '#EFF6FF' : '#FFFFFF',
-                            color: active ? '#1D4ED8' : '#334155',
-                            fontWeight: 700,
-                            fontSize: '0.92rem',
-                            cursor: 'pointer',
-                          }}
-                        >
-                          {opt.label}
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-
-                <div>
-                  <label htmlFor="ppdb-school" style={labelBaseStyle}>Asal Sekolah (SMP / MTs) *</label>
-                  <input
-                    id="ppdb-school"
-                    type="text"
-                    required
-                    value={form.schoolOrigin}
-                    onChange={(e) => updateField('schoolOrigin', e.target.value)}
-                    placeholder="Contoh: SMP Negeri 1 Bangsri"
-                    style={inputBaseStyle}
-                  />
-                </div>
-              </div>
-            </div>
-
-            <hr style={{ border: 0, borderTop: '1px solid #E2E8F0', margin: '0 0 28px' }} />
-
-            {/* ── BAGIAN 3: KONTAK & ALAMAT ── */}
-            <div style={{ marginBottom: '32px' }}>
-              <div style={{ display: 'flex', alignItems: 'baseline', gap: '10px', marginBottom: '6px' }}>
-                <span style={{ fontSize: '0.8rem', fontWeight: 800, color: '#1D4ED8', fontVariantNumeric: 'tabular-nums' }}>03</span>
-                <h2 style={{ margin: 0, fontSize: '1.12rem', fontWeight: 800, color: '#0F254A' }}>
-                  Nomor WhatsApp & Alamat Rumah
-                </h2>
-              </div>
-              <p style={{ margin: '0 0 18px', fontSize: '0.86rem', color: '#64748B' }}>
-                Pastikan nomor WhatsApp aktif agar Panitia mudah menghubungi jika ada informasi jadwal daftar ulang.
-              </p>
-
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: '16px' }}>
-                <div>
-                  <label htmlFor="ppdb-phone-student" style={labelBaseStyle}>No. WhatsApp Siswa *</label>
-                  <input
-                    id="ppdb-phone-student"
-                    type="tel"
-                    inputMode="tel"
-                    required
-                    value={form.phoneStudent}
-                    onChange={(e) => updateField('phoneStudent', e.target.value)}
-                    placeholder="Contoh: 081234567890"
-                    style={inputBaseStyle}
-                  />
-                </div>
-
-                <div>
-                  <label htmlFor="ppdb-phone-parent" style={labelBaseStyle}>No. WhatsApp Orang Tua / Wali *</label>
-                  <input
-                    id="ppdb-phone-parent"
-                    type="tel"
-                    inputMode="tel"
-                    required
-                    value={form.phoneParent}
-                    onChange={(e) => updateField('phoneParent', e.target.value)}
-                    placeholder="Contoh: 085234567890"
-                    style={inputBaseStyle}
-                  />
-                </div>
-
-                <div style={{ gridColumn: '1 / -1' }}>
-                  <label htmlFor="ppdb-address" style={labelBaseStyle}>Alamat Rumah Singkat *</label>
-                  <textarea
-                    id="ppdb-address"
-                    rows={3}
-                    required
-                    value={form.address}
-                    onChange={(e) => updateField('address', e.target.value)}
-                    placeholder="Contoh: Desa Bangsri RT 02 / RW 04, Kec. Bangsri, Kab. Jepara"
-                    style={{ ...inputBaseStyle, minHeight: '88px', resize: 'vertical' }}
-                  />
-                </div>
-              </div>
-            </div>
-
-            <hr style={{ border: 0, borderTop: '1px solid #E2E8F0', margin: '0 0 28px' }} />
-
-            {/* ── BAGIAN 4: TRANSPARANSI RINCIAN BIAYA & VERIFIKASI ── */}
-            <div>
-              <div style={{ display: 'flex', alignItems: 'baseline', gap: '10px', marginBottom: '6px' }}>
-                <span style={{ fontSize: '0.8rem', fontWeight: 800, color: '#1D4ED8', fontVariantNumeric: 'tabular-nums' }}>04</span>
-                <h2 style={{ margin: 0, fontSize: '1.12rem', fontWeight: 800, color: '#0F254A' }}>
-                  Estimasi Rincian Biaya — {selectedMajor?.code}
-                </h2>
-              </div>
-              <p style={{ margin: '0 0 14px', fontSize: '0.86rem', color: '#64748B' }}>
-                Rincian ini otomatis tercetak pada berkas PDF penerimaanmu setelah formulir dikirim.
-              </p>
-
-              {selectedMajor && (
-                <div
-                  style={{
-                    border: '1px solid #E2E8F0',
-                    borderRadius: '12px',
-                    overflow: 'hidden',
-                    marginBottom: '24px',
-                  }}
-                >
-                  <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.86rem' }}>
-                    <thead>
-                      <tr style={{ background: '#F8FAFC', borderBottom: '1px solid #E2E8F0', textAlign: 'left' }}>
-                        <th style={{ padding: '10px 14px', color: '#475569', fontWeight: 700 }}>Komponen</th>
-                        <th style={{ padding: '10px 14px', color: '#475569', fontWeight: 700, textAlign: 'right' }}>Nominal</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {selectedMajor.items.map((item, idx) => (
-                        <tr key={item.id || idx} style={{ borderBottom: '1px solid #F1F5F9' }}>
-                          <td style={{ padding: '10px 14px', color: '#0F172A' }}>
-                            <div style={{ fontWeight: 600 }}>{item.label}</div>
-                            {item.note && <div style={{ fontSize: '0.76rem', color: '#64748B' }}>{item.note}</div>}
-                          </td>
-                          <td
-                            style={{
-                              padding: '10px 14px',
-                              textAlign: 'right',
-                              fontWeight: 600,
-                              color: '#0F172A',
-                              fontVariantNumeric: 'tabular-nums',
-                              whiteSpace: 'nowrap',
-                            }}
-                          >
-                            {formatRupiah(item.amount)}
-                          </td>
-                        </tr>
-                      ))}
-                      <tr style={{ background: '#EFF6FF', borderTop: '1px solid #BFDBFE' }}>
-                        <td style={{ padding: '12px 14px', fontWeight: 800, color: '#0F254A' }}>
-                          Total Estimasi Pembiayaan
-                        </td>
-                        <td
-                          style={{
-                            padding: '12px 14px',
-                            textAlign: 'right',
-                            fontWeight: 800,
-                            color: '#1D4ED8',
-                            fontVariantNumeric: 'tabular-nums',
-                            whiteSpace: 'nowrap',
-                          }}
-                        >
-                          {formatRupiah(selectedMajor.totalAmount)}
-                        </td>
-                      </tr>
-                    </tbody>
-                  </table>
-                  {selectedMajor.paymentNote && (
-                    <div style={{ padding: '10px 14px', fontSize: '0.8rem', color: '#475569', background: '#F8FAFC', borderTop: '1px solid #E2E8F0' }}>
-                      {selectedMajor.paymentNote}
-                    </div>
-                  )}
-                </div>
-              )}
-
-              {/* Simple Anti-Bot Math Verification */}
+              {/* Thin Smooth Progress Line */}
               <div
                 style={{
-                  padding: '16px',
-                  borderRadius: '12px',
-                  background: '#F8FAFC',
-                  border: '1px solid #E2E8F0',
-                  marginBottom: '22px',
+                  height: '5px',
+                  width: '100%',
+                  background: '#E2E8F0',
+                  borderRadius: '999px',
+                  overflow: 'hidden',
                 }}
               >
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px', marginBottom: '8px' }}>
-                  <label htmlFor="ppdb-challenge" style={{ ...labelBaseStyle, marginBottom: 0 }}>
-                    Verifikasi Singkat: <span style={{ color: '#1D4ED8' }}>{config?.challenge?.question || 'Berapa hasil penjumlahan?'}</span> *
-                  </label>
-                  <button
-                    type="button"
-                    onClick={loadConfig}
-                    style={{
-                      fontSize: '0.78rem',
-                      fontWeight: 600,
-                      color: '#1D4ED8',
-                      cursor: 'pointer',
-                      padding: '2px 4px',
-                    }}
-                  >
-                    Ganti soal
-                  </button>
-                </div>
+                <div
+                  style={{
+                    height: '100%',
+                    width: `${progressPercent}%`,
+                    background: '#1D4ED8',
+                    borderRadius: '999px',
+                    transition: 'width 260ms cubic-bezier(0.16, 1, 0.3, 1)',
+                  }}
+                />
+              </div>
+            </div>
+
+            {/* Main Highlighted Active Step Card */}
+            <form
+              onSubmit={handleSubmit}
+              style={{
+                background: '#FFFFFF',
+                border: '1px solid #CBD5E1',
+                borderRadius: '18px',
+                overflow: 'hidden',
+                boxShadow: '0 8px 28px -12px rgba(15, 37, 74, 0.08)',
+              }}
+            >
+              {/* Hidden Honeypot Anti-Bot Field */}
+              <div
+                style={{ position: 'absolute', left: '-9999px', width: '1px', height: '1px', overflow: 'hidden' }}
+                aria-hidden="true"
+              >
+                <label htmlFor="ppdb-website">Website</label>
                 <input
-                  id="ppdb-challenge"
+                  id="ppdb-website"
                   type="text"
-                  inputMode="numeric"
-                  required
-                  value={form.challengeAnswer}
-                  onChange={(e) => updateField('challengeAnswer', e.target.value)}
-                  placeholder="Tulis angka jawabanmu di sini"
-                  style={{ ...inputBaseStyle, maxWidth: '240px' }}
+                  name="website"
+                  tabIndex={-1}
+                  autoComplete="off"
+                  value={form.website}
+                  onChange={(e) => updateField('website', e.target.value)}
                 />
               </div>
 
-              {/* Submit Button */}
-              <button
-                type="submit"
-                disabled={submitting}
+              {/* Highlighted Step Banner Header — Identical Prominent Typography on Every Step */}
+              <div
                 style={{
-                  width: '100%',
-                  minHeight: '52px',
-                  padding: '0 24px',
-                  borderRadius: '12px',
-                  background: submitting ? '#93C5FD' : '#1D4ED8',
-                  color: '#FFFFFF',
-                  border: '1px solid #1D4ED8',
-                  fontSize: '1rem',
-                  fontWeight: 700,
-                  cursor: submitting ? 'wait' : 'pointer',
-                  transition: 'background-color 150ms ease',
+                  background: '#EFF6FF',
+                  borderBottom: '1px solid #DBEAFE',
+                  borderTop: '4px solid #1D4ED8',
+                  padding: 'clamp(1.4rem, 3.5vw, 2rem) clamp(1.4rem, 4vw, 2.5rem)',
                 }}
               >
-                {submitting ? 'Menyimpan Data & Menyiapkan Berkas PDF...' : 'Daftar Sekarang & Unduh Berkas'}
-              </button>
+                <div style={stepOverlineStyle}>
+                  Langkah {activeStepMeta.num} dari {WIZARD_STEPS.length}
+                </div>
+                <h2 style={stepHeadingStyle}>{activeStepMeta.title}</h2>
+                <p style={stepDescStyle}>{activeStepMeta.description}</p>
+              </div>
 
-              <p style={{ margin: '12px 0 0', fontSize: '0.8rem', color: '#64748B', textAlign: 'center', lineHeight: 1.55 }}>
-                Pendaftaran tidak dipungut biaya formulir. Butuh bantuan mengisi?{' '}
-                {committeeWaUrl ? (
-                  <a href={committeeWaUrl} target="_blank" rel="noopener noreferrer" style={{ color: '#1D4ED8', fontWeight: 600 }}>
-                    Hubungi Panitia PPDB
-                  </a>
-                ) : (
-                  'Datang langsung ke Sekretariat PPDB Sekolah.'
+              {/* Spacious Step Body */}
+              <div
+                key={currentStep}
+                style={{
+                  padding: 'clamp(1.5rem, 4vw, 2.5rem)',
+                  animation: 'fadeIn 200ms ease',
+                }}
+              >
+                {/* Friendly Validation / Error Banner */}
+                {errorMsg && (
+                  <div
+                    role="alert"
+                    style={{
+                      marginBottom: '22px',
+                      padding: '14px 16px',
+                      background: '#FEF2F2',
+                      border: '1px solid #FECACA',
+                      borderLeft: '4px solid #DC2626',
+                      borderRadius: '10px',
+                      color: '#991B1B',
+                      fontSize: '0.92rem',
+                      lineHeight: 1.55,
+                    }}
+                  >
+                    {errorMsg}
+                  </div>
                 )}
-              </p>
-            </div>
-          </form>
+
+                {/* ── STEP 1: PILIH JURUSAN & JALUR (NO FEE CLUTTER) ── */}
+                {currentStep === 1 && (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '28px' }}>
+                    <div>
+                      <label style={fieldLabelStyle}>
+                        1. Pilih Jurusan yang Kamu Inginkan *
+                      </label>
+                      <div
+                        style={{
+                          display: 'grid',
+                          gridTemplateColumns: 'repeat(auto-fit, minmax(250px, 1fr))',
+                          gap: '14px',
+                          marginTop: '10px',
+                        }}
+                      >
+                        {majorsList.map((major) => {
+                          const selected = form.majorChoice === major.code;
+                          return (
+                            <button
+                              key={major.code}
+                              type="button"
+                              onClick={() => updateField('majorChoice', major.code)}
+                              aria-pressed={selected}
+                              style={{
+                                textAlign: 'left',
+                                padding: '18px',
+                                borderRadius: '12px',
+                                border: selected ? '2px solid #1D4ED8' : '1.5px solid #CBD5E1',
+                                background: selected ? '#EFF6FF' : '#FFFFFF',
+                                cursor: 'pointer',
+                                display: 'flex',
+                                flexDirection: 'column',
+                                gap: '8px',
+                                transition: 'border-color 150ms ease, background-color 150ms ease',
+                              }}
+                            >
+                              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                                <span
+                                  style={{
+                                    fontSize: '0.82rem',
+                                    fontWeight: 800,
+                                    color: selected ? '#1D4ED8' : '#475569',
+                                    letterSpacing: '0.06em',
+                                  }}
+                                >
+                                  {major.code}
+                                </span>
+                                {selected && (
+                                  <span
+                                    style={{
+                                      width: '24px',
+                                      height: '24px',
+                                      borderRadius: '999px',
+                                      background: '#1D4ED8',
+                                      color: '#FFFFFF',
+                                      display: 'inline-flex',
+                                      alignItems: 'center',
+                                      justifyContent: 'center',
+                                    }}
+                                  >
+                                    <CheckIcon />
+                                  </span>
+                                )}
+                              </div>
+                              <div style={{ fontSize: '1.02rem', fontWeight: 700, color: '#0F254A', lineHeight: 1.3 }}>
+                                {major.name}
+                              </div>
+                              {major.description && (
+                                <div style={{ fontSize: '0.84rem', color: '#475569', lineHeight: 1.5 }}>
+                                  {major.description}
+                                </div>
+                              )}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+
+                    <div>
+                      <label style={fieldLabelStyle}>
+                        2. Pilih Jalur Pendaftaran *
+                      </label>
+                      <div
+                        style={{
+                          display: 'grid',
+                          gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 1fr))',
+                          gap: '12px',
+                          marginTop: '10px',
+                        }}
+                      >
+                        {TRACK_OPTIONS.map((t) => {
+                          const active = form.track === t.value;
+                          return (
+                            <button
+                              key={t.value}
+                              type="button"
+                              onClick={() => updateField('track', t.value)}
+                              aria-pressed={active}
+                              style={{
+                                textAlign: 'left',
+                                padding: '14px 16px',
+                                borderRadius: '12px',
+                                border: active ? '2px solid #1D4ED8' : '1.5px solid #CBD5E1',
+                                background: active ? '#EFF6FF' : '#FFFFFF',
+                                cursor: 'pointer',
+                              }}
+                            >
+                              <div style={{ fontSize: '0.94rem', fontWeight: 700, color: active ? '#1D4ED8' : '#0F172A' }}>
+                                {t.label}
+                              </div>
+                              <div style={{ fontSize: '0.8rem', color: '#64748B', marginTop: '4px', lineHeight: 1.45 }}>
+                                {t.hint}
+                              </div>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  </div>
+                )}
+
+                {/* ── STEP 2: DATA DIRI CALON SISWA (UNIFIED FONT SIZES & SPACIOUS) ── */}
+                {currentStep === 2 && (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '22px' }}>
+                    <div>
+                      <label htmlFor="ppdb-name" style={fieldLabelStyle}>
+                        Nama Lengkap Kamu *
+                      </label>
+                      <input
+                        id="ppdb-name"
+                        type="text"
+                        required
+                        autoFocus
+                        value={form.name}
+                        onChange={(e) => updateField('name', e.target.value)}
+                        placeholder="Contoh: Ahmad Fauzi Pratama"
+                        style={inputBaseStyle}
+                      />
+                      <div style={fieldHintStyle}>
+                        Tulis sesuai nama di Ijazah SMP/MTs atau Kartu Keluarga (tanpa singkatan).
+                      </div>
+                    </div>
+
+                    <div>
+                      <label style={fieldLabelStyle}>Jenis Kelamin *</label>
+                      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
+                        {[
+                          { val: 'L', label: 'Laki-laki' },
+                          { val: 'P', label: 'Perempuan' },
+                        ].map((opt) => {
+                          const active = form.gender === opt.val;
+                          return (
+                            <button
+                              key={opt.val}
+                              type="button"
+                              onClick={() => updateField('gender', opt.val)}
+                              aria-pressed={active}
+                              style={{
+                                minHeight: '52px',
+                                borderRadius: '10px',
+                                border: active ? '2px solid #1D4ED8' : '1.5px solid #CBD5E1',
+                                background: active ? '#EFF6FF' : '#FFFFFF',
+                                color: active ? '#1D4ED8' : '#334155',
+                                fontWeight: 700,
+                                fontSize: '0.96rem',
+                                cursor: 'pointer',
+                              }}
+                            >
+                              {opt.label}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+
+                    <div>
+                      <label htmlFor="ppdb-school" style={fieldLabelStyle}>
+                        Asal Sekolah (SMP / MTs) *
+                      </label>
+                      <input
+                        id="ppdb-school"
+                        type="text"
+                        required
+                        value={form.schoolOrigin}
+                        onChange={(e) => updateField('schoolOrigin', e.target.value)}
+                        placeholder="Contoh: SMP Negeri 1 Bangsri"
+                        style={inputBaseStyle}
+                      />
+                      <div style={fieldHintStyle}>
+                        Tulis nama sekolah tempatmu lulus atau sedang belajar di kelas IX.
+                      </div>
+                    </div>
+                  </div>
+                )}
+
+                {/* ── STEP 3: NOMOR WHATSAPP & ALAMAT RUMAH ── */}
+                {currentStep === 3 && (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '22px' }}>
+                    <div>
+                      <label htmlFor="ppdb-phone-student" style={fieldLabelStyle}>
+                        Nomor WhatsApp Kamu (Siswa) *
+                      </label>
+                      <input
+                        id="ppdb-phone-student"
+                        type="tel"
+                        inputMode="tel"
+                        required
+                        autoFocus
+                        value={form.phoneStudent}
+                        onChange={(e) => updateField('phoneStudent', e.target.value)}
+                        placeholder="Contoh: 081234567890"
+                        style={inputBaseStyle}
+                      />
+                      <div style={fieldHintStyle}>
+                        Jika belum punya nomor sendiri, boleh isi nomor WhatsApp kakak atau orang tua.
+                      </div>
+                    </div>
+
+                    <div>
+                      <label htmlFor="ppdb-phone-parent" style={fieldLabelStyle}>
+                        Nomor WhatsApp Orang Tua / Wali *
+                      </label>
+                      <input
+                        id="ppdb-phone-parent"
+                        type="tel"
+                        inputMode="tel"
+                        required
+                        value={form.phoneParent}
+                        onChange={(e) => updateField('phoneParent', e.target.value)}
+                        placeholder="Contoh: 085234567890"
+                        style={inputBaseStyle}
+                      />
+                      <div style={fieldHintStyle}>
+                        Digunakan Panitia untuk memberi kabar penting seputar daftar ulang kepada orang tua.
+                      </div>
+                    </div>
+
+                    <div>
+                      <label htmlFor="ppdb-address" style={fieldLabelStyle}>
+                        Alamat Rumah Singkat *
+                      </label>
+                      <textarea
+                        id="ppdb-address"
+                        rows={3}
+                        required
+                        value={form.address}
+                        onChange={(e) => updateField('address', e.target.value)}
+                        placeholder="Contoh: Desa Bangsri RT 02 / RW 04, Kec. Bangsri, Kab. Jepara"
+                        style={{ ...inputBaseStyle, minHeight: '96px', resize: 'vertical' }}
+                      />
+                      <div style={fieldHintStyle}>
+                        Cukup tuliskan nama desa, RT/RW, dan kecamatan tempat tinggalmu.
+                      </div>
+                    </div>
+                  </div>
+                )}
+
+                {/* ── STEP 4: CEK KEMBALI & KIRIM PENDAFTARAN ── */}
+                {currentStep === 4 && (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '24px' }}>
+                    {/* Clean Summary Review Blocks with Quick Edit Links */}
+                    <div
+                      style={{
+                        border: '1px solid #E2E8F0',
+                        borderRadius: '12px',
+                        overflow: 'hidden',
+                      }}
+                    >
+                      {/* Summary Row 1: Jurusan & Jalur */}
+                      <div
+                        style={{
+                          padding: '16px 18px',
+                          borderBottom: '1px solid #E2E8F0',
+                          display: 'flex',
+                          justifyContent: 'space-between',
+                          alignItems: 'flex-start',
+                          gap: '12px',
+                        }}
+                      >
+                        <div>
+                          <div style={{ fontSize: '0.78rem', fontWeight: 700, color: '#64748B', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
+                            Program Keahlian & Jalur
+                          </div>
+                          <div style={{ fontSize: '1rem', fontWeight: 800, color: '#1D4ED8', marginTop: '4px' }}>
+                            {selectedMajor?.code} — {selectedMajor?.name}
+                          </div>
+                          <div style={{ fontSize: '0.88rem', color: '#475569', marginTop: '2px' }}>
+                            Jalur {form.track}
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => handleJumpToStep(1)}
+                          style={{ fontSize: '0.84rem', fontWeight: 700, color: '#1D4ED8', cursor: 'pointer', padding: '4px 8px' }}
+                        >
+                          Ubah
+                        </button>
+                      </div>
+
+                      {/* Summary Row 2: Data Diri */}
+                      <div
+                        style={{
+                          padding: '16px 18px',
+                          borderBottom: '1px solid #E2E8F0',
+                          display: 'flex',
+                          justifyContent: 'space-between',
+                          alignItems: 'flex-start',
+                          gap: '12px',
+                        }}
+                      >
+                        <div>
+                          <div style={{ fontSize: '0.78rem', fontWeight: 700, color: '#64748B', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
+                            Data Diri Calon Siswa
+                          </div>
+                          <div style={{ fontSize: '1rem', fontWeight: 700, color: '#0F172A', marginTop: '4px' }}>
+                            {form.name}
+                          </div>
+                          <div style={{ fontSize: '0.88rem', color: '#475569', marginTop: '2px' }}>
+                            {form.gender === 'P' ? 'Perempuan' : 'Laki-laki'} · {form.schoolOrigin}
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => handleJumpToStep(2)}
+                          style={{ fontSize: '0.84rem', fontWeight: 700, color: '#1D4ED8', cursor: 'pointer', padding: '4px 8px' }}
+                        >
+                          Ubah
+                        </button>
+                      </div>
+
+                      {/* Summary Row 3: Kontak & Alamat */}
+                      <div
+                        style={{
+                          padding: '16px 18px',
+                          display: 'flex',
+                          justifyContent: 'space-between',
+                          alignItems: 'flex-start',
+                          gap: '12px',
+                        }}
+                      >
+                        <div>
+                          <div style={{ fontSize: '0.78rem', fontWeight: 700, color: '#64748B', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
+                            Kontak WhatsApp & Alamat
+                          </div>
+                          <div style={{ fontSize: '0.92rem', color: '#0F172A', marginTop: '4px', fontVariantNumeric: 'tabular-nums' }}>
+                            WA Siswa: <strong>{form.phoneStudent}</strong> · WA Ortu: <strong>{form.phoneParent}</strong>
+                          </div>
+                          <div style={{ fontSize: '0.88rem', color: '#475569', marginTop: '3px', lineHeight: 1.5 }}>
+                            {form.address}
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => handleJumpToStep(3)}
+                          style={{ fontSize: '0.84rem', fontWeight: 700, color: '#1D4ED8', cursor: 'pointer', padding: '4px 8px' }}
+                        >
+                          Ubah
+                        </button>
+                      </div>
+                    </div>
+
+                    {/* Simple Math Verification */}
+                    <div
+                      style={{
+                        padding: '18px',
+                        borderRadius: '12px',
+                        background: '#F8FAFC',
+                        border: '1px solid #CBD5E1',
+                      }}
+                    >
+                      <div
+                        style={{
+                          display: 'flex',
+                          justifyContent: 'space-between',
+                          alignItems: 'center',
+                          flexWrap: 'wrap',
+                          gap: '8px',
+                          marginBottom: '10px',
+                        }}
+                      >
+                        <label htmlFor="ppdb-challenge" style={{ ...fieldLabelStyle, marginBottom: 0 }}>
+                          Verifikasi Singkat:{' '}
+                          <span style={{ color: '#1D4ED8' }}>
+                            {config?.challenge?.question || 'Berapa hasil penjumlahan?'}
+                          </span>{' '}
+                          *
+                        </label>
+                        <button
+                          type="button"
+                          onClick={loadConfig}
+                          style={{ fontSize: '0.82rem', fontWeight: 600, color: '#1D4ED8', cursor: 'pointer' }}
+                        >
+                          Ganti soal
+                        </button>
+                      </div>
+                      <input
+                        id="ppdb-challenge"
+                        type="text"
+                        inputMode="numeric"
+                        required
+                        autoFocus
+                        value={form.challengeAnswer}
+                        onChange={(e) => updateField('challengeAnswer', e.target.value)}
+                        placeholder="Ketik angka jawabanmu di sini"
+                        style={{ ...inputBaseStyle, maxWidth: '260px' }}
+                      />
+                      <div style={fieldHintStyle}>
+                        Setelah klik tombol daftar, berkas PDF resmi (bukti QR, surat penerimaan, dan rincian biaya jurusanmu) akan langsung terunduh otomatis.
+                      </div>
+                    </div>
+                  </div>
+                )}
+
+                {/* ── WIZARD NAVIGATION FOOTER ── */}
+                <div
+                  style={{
+                    marginTop: '32px',
+                    paddingTop: '22px',
+                    borderTop: '1px solid #E2E8F0',
+                    display: 'flex',
+                    justifyContent: currentStep === 1 ? 'flex-end' : 'space-between',
+                    alignItems: 'center',
+                    flexWrap: 'wrap',
+                    gap: '12px',
+                  }}
+                >
+                  {currentStep > 1 && (
+                    <button
+                      type="button"
+                      onClick={handlePrevStep}
+                      style={secondaryBtnStyle}
+                    >
+                      <ArrowLeftIcon />
+                      Kembali
+                    </button>
+                  )}
+
+                  {currentStep < 4 ? (
+                    <button
+                      type="button"
+                      onClick={handleNextStep}
+                      style={primaryBtnStyle}
+                    >
+                      {currentStep === 1 && 'Lanjut ke Data Diri'}
+                      {currentStep === 2 && 'Lanjut ke Kontak & Alamat'}
+                      {currentStep === 3 && 'Lanjut ke Cek Data'}
+                      <ArrowRightIcon />
+                    </button>
+                  ) : (
+                    <button
+                      type="submit"
+                      disabled={submitting}
+                      style={{
+                        ...primaryBtnStyle,
+                        background: submitting ? '#93C5FD' : '#1D4ED8',
+                        cursor: submitting ? 'wait' : 'pointer',
+                      }}
+                    >
+                      {submitting
+                        ? 'Menyimpan Data & Menyiapkan Berkas PDF...'
+                        : 'Daftar Sekarang & Unduh Berkas'}
+                    </button>
+                  )}
+                </div>
+              </div>
+            </form>
+
+            {/* Subtle Help Link Below Card */}
+            <p
+              style={{
+                margin: '16px 0 0',
+                fontSize: '0.84rem',
+                color: '#64748B',
+                textAlign: 'center',
+                lineHeight: 1.6,
+              }}
+            >
+              Pendaftaran formulir 100% gratis. Butuh bantuan mengisi?{' '}
+              {committeeWaUrl ? (
+                <a
+                  href={committeeWaUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  style={{ color: '#1D4ED8', fontWeight: 600 }}
+                >
+                  Chat Panitia PPDB di WhatsApp
+                </a>
+              ) : (
+                'Datang langsung ke Sekretariat PPDB Sekolah.'
+              )}
+            </p>
+          </div>
         )}
       </div>
     </div>

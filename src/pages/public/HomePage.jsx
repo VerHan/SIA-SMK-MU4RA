@@ -19,6 +19,8 @@ import Button from '../../components/ui/Button';
 import ScrollReveal from '../../components/shared/ScrollReveal';
 import PublicHeroStage from '../../components/public/PublicHeroStage';
 import ProgramKeahlianSection from '../../components/public/ProgramKeahlianSection';
+import homeIndustryIllustration from '../../assets/images/home_industry_career_1797250202184.jpg';
+import ppdbFormIllustration from '../../assets/images/ppdb_student_form_1797248494120.jpg';
 
 export default function HomePage() {
   const [news, setNews] = useState([]);
@@ -831,18 +833,55 @@ export default function HomePage() {
           borderTop: '1px solid #E2E8F0',
           borderBottom: '1px solid #E2E8F0',
         }}>
-          <div style={{ maxWidth: 'var(--max-content-width)', margin: '0 auto', textAlign: 'center' }}>
-            <ScrollReveal animation="slide-up" duration={1400}>
-              <span className="section-overline">
-                JARINGAN INDUSTRI
-              </span>
-              <h2 className="section-headline">
-                Kemitraan Strategis Bersama <span style={{ color: '#0046FF' }}>35+ Industri Nasional</span>.
-              </h2>
-              <p className="section-subtitle">
-                Membuka akses magang kerja terstruktur, sinkronisasi kurikulum APM, sertifikasi teknisi berstandar, dan prioritas rekrutmen kerja bagi lulusan.
-              </p>
-            </ScrollReveal>
+          <div style={{ maxWidth: 'var(--max-content-width)', margin: '0 auto' }}>
+            <div style={{
+              display: 'grid',
+              gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))',
+              gap: 'clamp(2rem, 4.5vw, 3.75rem)',
+              alignItems: 'center',
+              textAlign: 'left',
+            }}>
+              <ScrollReveal animation="slide-left" duration={1350}>
+                <div>
+                  <span className="section-overline">
+                    JARINGAN INDUSTRI
+                  </span>
+                  <h2 className="section-headline" style={{ textAlign: 'left' }}>
+                    Kemitraan Strategis Bersama <span style={{ color: '#0046FF' }}>35+ Industri Nasional</span>.
+                  </h2>
+                  <p style={{
+                    color: '#475569',
+                    fontSize: '1rem',
+                    lineHeight: 1.75,
+                    maxWidth: '540px',
+                    margin: '0 0 1.5rem',
+                  }}>
+                    Membuka akses magang kerja terstruktur, sinkronisasi kurikulum APM, sertifikasi teknisi berstandar, dan prioritas rekrutmen kerja bagi lulusan di seluruh program keahlian.
+                  </p>
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: '1.25rem', fontSize: '0.84rem', color: '#334155', fontWeight: 600 }}>
+                    <span>✓ Sinkronisasi Kurikulum Industri</span>
+                    <span>✓ Praktik Kerja Lapangan Terarah</span>
+                    <span>✓ Rekrutmen BKK Sekolah</span>
+                  </div>
+                </div>
+              </ScrollReveal>
+
+              <ScrollReveal animation="slide-right" duration={1350} delay={100}>
+                <div style={{ display: 'flex', justifyContent: 'center' }}>
+                  <img
+                    src={homeIndustryIllustration}
+                    alt="Ilustrasi kolaborasi siswa SMK siap kerja dengan teknologi industri"
+                    style={{
+                      width: '100%',
+                      maxWidth: '420px',
+                      height: 'auto',
+                      objectFit: 'contain',
+                      borderRadius: '16px',
+                    }}
+                  />
+                </div>
+              </ScrollReveal>
+            </div>
 
             {/* Grid Logo/Badge Mitra DUDI — Clean Corporate Cards */}
             <ScrollReveal animation="slide-up" delay={120} duration={1400}>
@@ -1169,19 +1208,19 @@ export default function HomePage() {
           }}>
             <ScrollReveal animation="slide-left" duration={1300}>
               <div>
-                <span className="section-overline" style={{ color: '#38BDF8' }}>
+                <span className="section-overline">
                   KABAR & AGENDA RESMI
                 </span>
                 <h2 style={{
                   fontSize: 'clamp(1.75rem, 3.5vw, 2.4rem)',
                   fontWeight: '900',
                   margin: 'var(--space-1) 0 var(--space-2)',
-                  color: '#FFFFFF',
+                  color: '#0F172A',
                   letterSpacing: '-0.02em',
                 }}>
                   Berita & Agenda Terkini
                 </h2>
-                <p style={{ color: '#94A3B8', margin: 0, fontSize: 'var(--font-size-sm)', maxWidth: '520px' }}>
+                <p style={{ color: '#64748B', margin: 0, fontSize: 'var(--font-size-sm)', maxWidth: '520px' }}>
                   Pembaruan resmi seputar inovasi akademik, agenda UKK, prestasi siswa, dan sinergi industri.
                 </p>
               </div>
@@ -1192,10 +1231,9 @@ export default function HomePage() {
                 variant="outline"
                 onClick={() => navigate('/berita')}
                 style={{
-                  color: '#FFFFFF',
-                  borderColor: 'rgba(255, 255, 255, 0.25)',
-                  background: 'rgba(255, 255, 255, 0.05)',
-                  backdropFilter: 'blur(8px)',
+                  color: '#1D4ED8',
+                  borderColor: '#BFDBFE',
+                  background: '#FFFFFF',
                 }}
               >
                 Lihat Semua Berita →
@@ -1356,119 +1394,100 @@ export default function HomePage() {
 
 
         {/* =======================================================
-            7. SECTION PENUTUP & CTA DAFTAR PPDB (ELECTRIC BLUE ACCENTS)
+            7. SECTION PENUTUP & CTA DAFTAR PPDB (CLEAN SPLIT CARD)
             ======================================================= */}
         <section style={{
           maxWidth: 'var(--max-content-width)',
           margin: '0 auto',
           padding: '0 var(--space-6) var(--space-16)',
         }}>
-          <ScrollReveal animation="zoom" duration={1400}>
+          <ScrollReveal animation="slide-up" duration={1350}>
             <div style={{
-              background: 'linear-gradient(135deg, #0A0F1D 0%, #001A66 45%, #0046FF 100%)',
-              color: 'white',
-              borderRadius: 'var(--radius-2xl)',
-              padding: 'clamp(2.5rem, 5vw, 4.5rem) var(--space-8)',
-              textAlign: 'center',
-              boxShadow: '0 30px 60px -15px rgba(0, 70, 255, 0.45)',
-              border: '1px solid rgba(255, 255, 255, 0.18)',
-              position: 'relative',
-              overflow: 'hidden',
+              background: '#FFFFFF',
+              borderRadius: '24px',
+              padding: 'clamp(2rem, 5vw, 3.5rem)',
+              border: '1px solid #CBD5E1',
+              borderTop: '4px solid #1D4ED8',
+              boxShadow: '0 16px 40px -16px rgba(15, 37, 74, 0.1)',
+              display: 'grid',
+              gridTemplateColumns: 'repeat(auto-fit, minmax(290px, 1fr))',
+              gap: 'clamp(2rem, 4vw, 3.5rem)',
+              alignItems: 'center',
             }}>
-              {/* Subtle ambient decorative circle */}
-              <div style={{
-                position: 'absolute',
-                top: '-50%',
-                right: '-20%',
-                width: '450px',
-                height: '450px',
-                borderRadius: '50%',
-                background: 'radial-gradient(circle, rgba(0, 70, 255, 0.4) 0%, transparent 70%)',
-                filter: 'blur(60px)',
-                pointerEvents: 'none',
-              }} />
-
-              <div style={{ position: 'relative', zIndex: 2 }}>
-                <div style={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: '8px',
-                  padding: '6px 16px',
-                  background: 'rgba(255, 255, 255, 0.12)',
-                  backdropFilter: 'blur(10px)',
-                  borderRadius: 'var(--radius-full)',
-                  fontSize: 'var(--font-size-xs)',
-                  fontWeight: '800',
-                  color: '#93C5FD',
-                  border: '1px solid rgba(255, 255, 255, 0.2)',
-                  marginBottom: 'var(--space-4)',
-                }}>
-                  <span>🎓</span>
-                  <span>PENERIMAAN PESERTA DIDIK BARU (PPDB) DIBUKA</span>
-                </div>
+              <div style={{ textAlign: 'left' }}>
+                <span className="section-overline">
+                  PENERIMAAN PESERTA DIDIK BARU (PPDB)
+                </span>
 
                 <h2 style={{
-                  fontSize: 'clamp(2rem, 4.5vw, 3rem)',
+                  fontSize: 'clamp(1.75rem, 3.6vw, 2.5rem)',
                   fontWeight: '900',
-                  marginBottom: 'var(--space-3)',
-                  letterSpacing: '-0.02em',
-                  color: '#FFFFFF',
+                  margin: '0.35rem 0 0.85rem',
+                  letterSpacing: '-0.025em',
+                  lineHeight: 1.18,
+                  color: '#0F254A',
                 }}>
                   Siap Menjadi Bagian dari SMK MU4RA?
                 </h2>
+
                 <p style={{
-                  opacity: 0.92,
-                  maxWidth: '640px',
-                  margin: '0 auto var(--space-8)',
-                  fontSize: 'var(--font-size-base)',
+                  maxWidth: '540px',
+                  margin: '0 0 1.75rem',
+                  fontSize: '0.98rem',
                   lineHeight: 1.7,
-                  color: '#E2E8F0',
+                  color: '#475569',
                 }}>
-                  Pendaftaran dibuka untuk 4 program keahlian unggulan (TKR, TSM, TITL, dan DKV). Amankan kuota jurusan impian Anda melalui pendaftaran online yang cepat dan transparan.
+                  Pendaftaran dibuka untuk 4 program keahlian unggulan (TKR, TSM, TITL, dan DKV). Daftar online dalam 2 menit langsung dari HP, lalu unduh berkas penerimaanmu secara otomatis.
                 </p>
 
-                <div style={{
-                  display: 'flex',
-                  gap: 'var(--space-4)',
-                  justifyContent: 'center',
-                  flexWrap: 'wrap',
-                  marginBottom: 'var(--space-8)',
-                }}>
-                  <Button
-                    size="lg"
+                <div style={{ marginBottom: '1.5rem' }}>
+                  <button
+                    type="button"
                     onClick={() => navigate('/ppdb')}
-                    className="btn-electric"
+                    className="hero-cta-primary"
                     style={{
-                      background: '#FFFFFF',
-                      color: '#0046FF',
-                      fontWeight: '800',
-                      boxShadow: '0 8px 25px rgba(0, 0, 0, 0.25)',
-                      padding: '14px 28px',
+                      minHeight: '50px',
+                      padding: '0 28px',
+                      fontSize: '0.96rem',
                     }}
                   >
-                    📝 Isi Formulir PPDB Online Sekarang →
-                  </Button>
+                    Daftar PPDB Online Sekarang →
+                  </button>
                 </div>
 
-                {/* 3 Sales Guarantee Points */}
+                {/* 3 Clean Institutional Guarantee Points */}
                 <div style={{
                   display: 'flex',
-                  justifyContent: 'center',
-                  gap: 'var(--space-6)',
                   flexWrap: 'wrap',
-                  fontSize: 'var(--font-size-xs)',
-                  color: '#CBD5E1',
+                  gap: '1rem 1.5rem',
+                  fontSize: '0.82rem',
+                  color: '#475569',
+                  fontWeight: 600,
                 }}>
                   <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
-                    <span style={{ color: '#38BDF8' }}>✓</span> Biaya Terjangkau & Beasiswa Tersedia
+                    <span style={{ color: '#1D4ED8', fontWeight: 800 }}>✓</span> Formulir Gratis & Mudah Diisi
                   </span>
                   <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
-                    <span style={{ color: '#38BDF8' }}>✓</span> Bursa Kerja Khusus (BKK) Lulusan
+                    <span style={{ color: '#1D4ED8', fontWeight: 800 }}>✓</span> Bursa Kerja Khusus (BKK) Lulusan
                   </span>
                   <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
-                    <span style={{ color: '#38BDF8' }}>✓</span> Sertifikasi Kompetensi Resmi BNSP
+                    <span style={{ color: '#1D4ED8', fontWeight: 800 }}>✓</span> Sertifikasi Kompetensi BNSP
                   </span>
                 </div>
+              </div>
+
+              <div style={{ display: 'flex', justifyContent: 'center' }}>
+                <img
+                  src={ppdbFormIllustration}
+                  alt="Ilustrasi calon siswa mengisi pendaftaran PPDB online dari ponsel"
+                  style={{
+                    width: '100%',
+                    maxWidth: '380px',
+                    height: 'auto',
+                    objectFit: 'contain',
+                    borderRadius: '14px',
+                  }}
+                />
               </div>
             </div>
           </ScrollReveal>
