@@ -24,14 +24,14 @@ export default function ProgramKeahlianSection({
       style={{
         background: 'linear-gradient(180deg, #EFF6FF 0%, #F8FAFC 45%, #FFFFFF 100%)',
         color: '#0F172A',
-        padding: 'clamp(4.5rem, 7.5vw, 7rem) var(--space-6)',
+        padding: 'clamp(4.5rem, 7.5vw, 7rem) var(--space-6) clamp(6rem, 11vh, 9rem)',
         borderTop: '1px solid #DBEAFE',
         borderBottom: '1px solid #DBEAFE',
       }}
     >
       <div style={{ maxWidth: 'var(--max-content-width)', margin: '0 auto' }}>
         {/* Header Section */}
-        <div style={{ textAlign: 'center', marginBottom: 'clamp(2.5rem, 4.5vw, 3.5rem)' }}>
+        <div style={{ textAlign: 'center', marginBottom: 'clamp(3.5rem, 8vh, 6rem)' }}>
           <ScrollReveal animation="slide-up" duration={900}>
             <p
               style={{
@@ -72,38 +72,49 @@ export default function ProgramKeahlianSection({
           </ScrollReveal>
         </div>
 
-        {/* Highlighted Major Showcase Cards (Clean White Surface on Blue-Tinted Canvas) */}
-        <div style={{ display: 'grid', gap: 'clamp(1.75rem, 3.5vw, 2.5rem)' }}>
+        {/* Highlighted Major Showcase Cards — satu layar fokus untuk satu jurusan */}
+        <div style={{ display: 'flex', flexDirection: 'column' }}>
           {JURUSAN_LIST.map((jurusan, origIndex) => {
             const isImageLeft = origIndex % 2 === 1;
+            const isLast = origIndex === JURUSAN_LIST.length - 1;
             const certText = stripLeadingEmoji(jurusan.certBadge || 'Standar Kompetensi BNSP');
             const employmentText = stripLeadingEmoji(jurusan.employmentRate || '94% Siap Kerja');
 
             return (
-              <ScrollReveal key={jurusan.id} animation="slide-up" duration={850}>
-                <article
-                  style={{
-                    display: 'grid',
-                    gridTemplateColumns: 'repeat(auto-fit, minmax(310px, 1fr))',
-                    alignItems: 'stretch',
-                    background: '#FFFFFF',
-                    borderRadius: '20px',
-                    border: '1px solid #DBEAFE',
-                    overflow: 'hidden',
-                    boxShadow: '0 10px 30px -12px rgba(29, 78, 216, 0.12)',
-                  }}
-                >
-                  {/* Kolom Informasi & Kompetensi */}
-                  <div
+              <div
+                key={jurusan.id}
+                style={{
+                  minHeight: 'min(76vh, 680px)',
+                  display: 'flex',
+                  alignItems: 'center',
+                  paddingBottom: isLast ? 'clamp(1.5rem, 4vh, 3rem)' : 'clamp(6rem, 16vh, 11rem)',
+                }}
+              >
+                <ScrollReveal animation="slide-up" duration={850} style={{ width: '100%' }}>
+                  <article
                     style={{
-                      order: isImageLeft ? 2 : 1,
-                      padding: 'clamp(1.75rem, 3.5vw, 2.75rem)',
-                      display: 'flex',
-                      flexDirection: 'column',
-                      justifyContent: 'space-between',
-                      gap: '1.5rem',
+                      width: '100%',
+                      display: 'grid',
+                      gridTemplateColumns: 'repeat(auto-fit, minmax(310px, 1fr))',
+                      alignItems: 'stretch',
+                      background: '#FFFFFF',
+                      borderRadius: '20px',
+                      border: '1px solid #DBEAFE',
+                      overflow: 'hidden',
+                      boxShadow: '0 10px 30px -12px rgba(29, 78, 216, 0.12)',
                     }}
                   >
+                    {/* Kolom Informasi & Kompetensi */}
+                    <div
+                      style={{
+                        order: isImageLeft ? 2 : 1,
+                        padding: 'clamp(2rem, 4vw, 3rem)',
+                        display: 'flex',
+                        flexDirection: 'column',
+                        justifyContent: 'space-between',
+                        gap: '1.5rem',
+                      }}
+                    >
                     <div>
                       {/* Metadata unboxed dengan separator tipis */}
                       <div
@@ -261,7 +272,7 @@ export default function ProgramKeahlianSection({
                     style={{
                       order: isImageLeft ? 1 : 2,
                       position: 'relative',
-                      minHeight: '320px',
+                      minHeight: 'clamp(340px, 46vh, 480px)',
                       background: '#EFF6FF',
                       overflow: 'hidden',
                     }}
@@ -273,7 +284,7 @@ export default function ProgramKeahlianSection({
                       style={{
                         width: '100%',
                         height: '100%',
-                        minHeight: '320px',
+                        minHeight: 'clamp(340px, 46vh, 480px)',
                         objectFit: 'cover',
                         display: 'block',
                         transition: 'transform 500ms cubic-bezier(0.16, 1, 0.3, 1)',
@@ -319,7 +330,8 @@ export default function ProgramKeahlianSection({
                     </div>
                   </div>
                 </article>
-              </ScrollReveal>
+                </ScrollReveal>
+              </div>
             );
           })}
         </div>
