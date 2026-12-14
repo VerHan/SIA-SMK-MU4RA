@@ -125,56 +125,83 @@ export default function Navbar() {
           </Link>
         </div>
 
-        {/* Mobile Hamburger */}
+        {/* Mobile Hamburger — Center-Anchored Symmetric Morph to X */}
         <button
           type="button"
           className="mobile-menu-btn"
           onClick={() => setMobileMenuOpen((prev) => !prev)}
           style={{
             display: 'none',
-            flexDirection: 'column',
             alignItems: 'center',
             justifyContent: 'center',
-            gap: '5px',
             width: '44px',
             height: '44px',
+            padding: 0,
+            flexShrink: 0,
             background: 'transparent',
             border: 'none',
+            borderRadius: '10px',
             cursor: 'pointer',
           }}
-          aria-label="Buka menu navigasi"
+          aria-label={mobileMenuOpen ? 'Tutup menu navigasi' : 'Buka menu navigasi'}
           aria-expanded={mobileMenuOpen}
         >
           <span
+            aria-hidden="true"
             style={{
+              position: 'relative',
+              display: 'block',
               width: '20px',
-              height: '2px',
-              background: '#0F172A',
-              borderRadius: '2px',
-              transition: 'transform 180ms ease, opacity 180ms ease',
-              transform: mobileMenuOpen ? 'rotate(45deg) translateY(7px)' : 'none',
+              height: '20px',
             }}
-          />
-          <span
-            style={{
-              width: '20px',
-              height: '2px',
-              background: '#0F172A',
-              borderRadius: '2px',
-              transition: 'transform 180ms ease, opacity 180ms ease',
-              opacity: mobileMenuOpen ? 0 : 1,
-            }}
-          />
-          <span
-            style={{
-              width: '20px',
-              height: '2px',
-              background: '#0F172A',
-              borderRadius: '2px',
-              transition: 'transform 180ms ease, opacity 180ms ease',
-              transform: mobileMenuOpen ? 'rotate(-45deg) translateY(-7px)' : 'none',
-            }}
-          />
+          >
+            <span
+              style={{
+                position: 'absolute',
+                left: 0,
+                top: '50%',
+                width: '20px',
+                height: '2px',
+                marginTop: '-1px',
+                background: '#0F172A',
+                borderRadius: '2px',
+                transformOrigin: 'center',
+                transition: 'transform 200ms cubic-bezier(0.16, 1, 0.3, 1), opacity 160ms ease',
+                transform: mobileMenuOpen ? 'translateY(0) rotate(45deg)' : 'translateY(-6px)',
+              }}
+            />
+            <span
+              style={{
+                position: 'absolute',
+                left: 0,
+                top: '50%',
+                width: '20px',
+                height: '2px',
+                marginTop: '-1px',
+                background: '#0F172A',
+                borderRadius: '2px',
+                transformOrigin: 'center',
+                transition: 'transform 180ms cubic-bezier(0.16, 1, 0.3, 1), opacity 160ms ease',
+                opacity: mobileMenuOpen ? 0 : 1,
+                transform: mobileMenuOpen ? 'scaleX(0)' : 'scaleX(1)',
+              }}
+            />
+            <span
+              style={{
+                position: 'absolute',
+                left: 0,
+                top: '50%',
+                width: '20px',
+                height: '2px',
+                marginTop: '-1px',
+                background: '#0F172A',
+                borderRadius: '2px',
+                transformOrigin: 'center',
+                transition: 'transform 200ms cubic-bezier(0.16, 1, 0.3, 1), opacity 160ms ease',
+                transform: mobileMenuOpen ? 'translateY(0) rotate(-45deg)' : 'translateY(6px)',
+              }}
+            />
+          </span>
         </button>
       </div>
 

@@ -1471,6 +1471,7 @@ export async function submitPPDB(data) {
     return {
       success: true,
       data: raw.data,
+      record: raw.data,
       packetToken: raw.packetToken || null,
       packetExpiresAt: raw.packetExpiresAt || null,
       feeBreakdown: raw.feeBreakdown || null,
@@ -1496,6 +1497,7 @@ export async function submitOfflinePPDB(data) {
     return {
       success: true,
       data: raw.data,
+      record: raw.data,
       packetToken: raw.packetToken || null,
       packetExpiresAt: raw.packetExpiresAt || null,
       feeBreakdown: raw.feeBreakdown || null,
@@ -1524,6 +1526,7 @@ export async function getPPDBPacketByToken(token) {
     return {
       success: true,
       data: raw.data,
+      record: raw.data,
       feeBreakdown: raw.feeBreakdown || null,
       ppdbMeta: raw.ppdbMeta || null,
       expiresAt: raw.expiresAt || null,
@@ -1544,6 +1547,7 @@ export async function getAdminPPDBPacket(id) {
       success: true,
       isCopy: Boolean(raw.isCopy),
       data: raw.data,
+      record: raw.data,
       packetToken: raw.packetToken || null,
       packetExpiresAt: raw.packetExpiresAt || null,
       feeBreakdown: raw.feeBreakdown || null,

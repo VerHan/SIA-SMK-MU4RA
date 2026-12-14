@@ -44,17 +44,18 @@ export default function PpdbFeeSettingsPanel({ onToast }) {
   });
 
   useEffect(() => {
-    if (!ppdbConfig) return;
+    const cfg = ppdbConfig?.data || (ppdbConfig && !('success' in ppdbConfig) ? ppdbConfig : null);
+    if (!cfg) return;
     setDraft({
-      ppdbOpen: Boolean(ppdbConfig.ppdbOpen),
-      ppdbYear: ppdbConfig.ppdbYear || '2026/2027',
-      ppdbContactWhatsapp: ppdbConfig.ppdbContactWhatsapp || '',
-      ppdbClosedMessage: ppdbConfig.ppdbClosedMessage || '',
-      ppdbAcceptanceNote: ppdbConfig.ppdbAcceptanceNote || '',
-      ppdbRequirements: Array.isArray(ppdbConfig.ppdbRequirements)
-        ? [...ppdbConfig.ppdbRequirements]
+      ppdbOpen: Boolean(cfg.ppdbOpen),
+      ppdbYear: cfg.ppdbYear || '2026/2027',
+      ppdbContactWhatsapp: cfg.ppdbContactWhatsapp || '',
+      ppdbClosedMessage: cfg.ppdbClosedMessage || '',
+      ppdbAcceptanceNote: cfg.ppdbAcceptanceNote || '',
+      ppdbRequirements: Array.isArray(cfg.ppdbRequirements)
+        ? [...cfg.ppdbRequirements]
         : [],
-      ppdbFeesByMajor: JSON.parse(JSON.stringify(ppdbConfig.ppdbFeesByMajor || {})),
+      ppdbFeesByMajor: JSON.parse(JSON.stringify(cfg.ppdbFeesByMajor || {})),
     });
   }, [ppdbConfig]);
 

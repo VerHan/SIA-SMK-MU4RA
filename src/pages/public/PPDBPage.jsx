@@ -229,16 +229,29 @@ export default function PPDBPage() {
   const [hasSavedPacket, setHasSavedPacket] = useState(false);
   const [confirmReset, setConfirmReset] = useState(false);
 
+  const [refreshingChallenge, setRefreshingChallenge] = useState(false);
+
   const wizardTopRef = useRef(null);
   const autoDownloadTimerRef = useRef(null);
 
   const loadConfig = async () => {
     setLoadingConfig(true);
-    const data = await getPPDBPublicConfig();
-    if (data && !data.error) {
-      setConfig(data);
+    const res = await getPPDBPublicConfig();
+    if (res?.success && res?.data) {
+      setConfig(res.data);
     }
     setLoadingConfig(false);
+  };
+
+  const refreshChallenge = async () => {
+    setRefreshingChallenge(true);
+    const res = await getPPDBPublicConfig();
+    if (res?.success && res?.data) {
+      setConfig((prev) => ({ ...(prev || {}), ...res.data }));
+      setForm((prev) => ({ ...prev, challengeAnswer: '' }));
+      setErrorMsg('');
+    }
+    setRefreshingChallenge(false);
   };
 
   useEffect(() => {
@@ -247,6 +260,13 @@ export default function PPDBPage() {
       if (autoDownloadTimerRef.current) clearTimeout(autoDownloadTimerRef.current);
     };
   }, []);
+
+  // Ensure math verification question is always ready when entering Step 4
+  useEffect(() => {
+    if (currentStep === 4 && !loadingConfig && !config?.challenge?.question && !refreshingChallenge) {
+      refreshChallenge();
+    }
+  }, [currentStep, loadingConfig, config?.challenge?.question]);
 
   // Warn student before leaving tab if they registered but haven't saved yet
   useEffect(() => {
@@ -417,16 +437,17 @@ export default function PPDBPage() {
       phoneParent: form.phoneParent.trim(),
       address: form.address.trim(),
       website: form.website,
-      challengeToken: config?.challenge?.token || '',
+      challengeToken: config?.challenge?.challengeToken || config?.challenge?.token || '',
       challengeAnswer: form.challengeAnswer.trim(),
     });
     setSubmitting(false);
 
     if (result?.nextChallenge) {
-      setConfig((prev) => (prev ? { ...prev, challenge: result.nextChallenge } : prev));
+      setConfig((prev) => ({ ...(prev || {}), challenge: result.nextChallenge }));
     }
 
-    if (!result?.success || !result?.record) {
+    const savedRecord = result?.data || result?.record || null;
+    if (!result?.success || !savedRecord) {
       setErrorMsg(result?.error || 'Pendaftaran belum berhasil dikirim. Silakan cek kembali isianmu.');
       if (result?.nextChallenge) {
         setForm((prev) => ({ ...prev, challengeAnswer: '' }));
@@ -435,7 +456,7 @@ export default function PPDBPage() {
     }
 
     const packet = {
-      record: result.record,
+      record: savedRecord,
       packetToken: result.packetToken || null,
       feeBreakdown: result.feeBreakdown || null,
       ppdbMeta: result.ppdbMeta || {
@@ -1358,17 +1379,26 @@ export default function PPDBPage() {
                       >
                         <label htmlFor="ppdb-challenge" style={{ ...fieldLabelStyle, marginBottom: 0 }}>
                           Verifikasi Singkat:{' '}
-                          <span style={{ color: '#1D4ED8' }}>
-                            {config?.challenge?.question || 'Berapa hasil penjumlahan?'}
+                          <span style={{ color: '#1D4ED8', fontVariantNumeric: 'tabular-nums' }}>
+                            {config?.challenge?.question
+                              ? `Berapa hasil dari ${config.challenge.question} = ?`
+                              : 'Memuat soal penjumlahan...'}
                           </span>{' '}
                           *
                         </label>
                         <button
                           type="button"
-                          onClick={loadConfig}
-                          style={{ fontSize: '0.82rem', fontWeight: 600, color: '#1D4ED8', cursor: 'pointer' }}
+                          onClick={refreshChallenge}
+                          disabled={refreshingChallenge}
+                          style={{
+                            fontSize: '0.82rem',
+                            fontWeight: 600,
+                            color: '#1D4ED8',
+                            cursor: refreshingChallenge ? 'wait' : 'pointer',
+                            opacity: refreshingChallenge ? 0.6 : 1,
+                          }}
                         >
-                          Ganti soal
+                          {refreshingChallenge ? 'Memuat...' : 'Ganti soal'}
                         </button>
                       </div>
                       <input
