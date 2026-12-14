@@ -628,6 +628,23 @@ export async function getTeacherAttendance(dateFilter, teacherName, teacherId) {
   return [];
 }
 
+export async function getTeacherMonthlyAttendance(monthYYYYMM, teacherName, teacherId) {
+  try {
+    const params = new URLSearchParams();
+    if (monthYYYYMM) params.append('month', monthYYYYMM);
+    if (teacherName) params.append('teacherName', teacherName);
+    if (teacherId) params.append('teacherId', teacherId);
+    const qs = params.toString();
+    const res = await apiFetch(`/api/guru/absen${qs ? `?${qs}` : ''}`);
+    if (res.ok && Array.isArray(res.data)) {
+      return res.data;
+    }
+  } catch (e) {
+    console.error('Failed to get monthly teacher attendance:', e);
+  }
+  return [];
+}
+
 export async function getGeofenceSettings() {
   try {
     const res = await apiFetch('/api/settings/geofence', { skipAuthExpiry: true, cache: 'no-store' });

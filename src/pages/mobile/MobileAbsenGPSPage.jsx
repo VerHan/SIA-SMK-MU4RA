@@ -5,6 +5,7 @@
    ============================================================ */
 
 import { useState, useEffect } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '../../hooks/useAuth';
 import { useSettings } from '../../hooks/useSettings';
 import {
@@ -17,32 +18,11 @@ import {
 } from '../../services/api';
 import { SCHOOL_GEOFENCE } from '../../config/constants';
 import { evaluateClientGeofence, requestCurrentPosition } from '../../utils/geolocation';
-
-function getStatusDisplay(status, hasCheckedIn) {
-  if (!hasCheckedIn) {
-    return { label: 'Belum Absen', color: '#B45309' };
-  }
-  const s = (status || '').toLowerCase();
-  if (s === 'hadir' || s.includes('hadir') || s.includes('tepat')) {
-    return { label: 'Hadir', color: '#047857' };
-  }
-  if (s.includes('izin') || s.includes('ijin')) {
-    return { label: 'Izin', color: '#1D4ED8' };
-  }
-  if (s.includes('sakit')) {
-    return { label: 'Sakit', color: '#B45309' };
-  }
-  if (s.includes('tugas_luar')) {
-    return { label: 'Tugas Luar', color: '#1D4ED8' };
-  }
-  if (s.includes('alpha') || s.includes('alpa')) {
-    return { label: 'Alpha', color: '#B91C1C' };
-  }
-  return { label: status || 'Hadir', color: '#047857' };
-}
+import TeacherMonthlyRecapTable from '../../components/mobile/TeacherMonthlyRecapTable';
 
 export default function MobileAbsenGPSPage() {
   const { user } = useAuth();
+  const queryClient = useQueryClient();
   const { settings, syncGeofenceFromServer } = useSettings();
   const schoolGeofence = settings?.geofence || SCHOOL_GEOFENCE;
 
@@ -54,9 +34,6 @@ export default function MobileAbsenGPSPage() {
   const [message, setMessage] = useState(null);
   const [todayRecord, setTodayRecord] = useState(() => getCachedAttendance(user?.name, today));
   const [permissionStatus, setPermissionStatus] = useState('unknown');
-
-  const hasCheckedIn = Boolean(todayRecord?.timeIn);
-  const statusDisplay = getStatusDisplay(todayRecord?.status, hasCheckedIn);
 
   /* Cek status permission GPS saat halaman dimuat & auto-deteksi jika izin sudah aktif */
   useEffect(() => {
@@ -124,6 +101,7 @@ export default function MobileAbsenGPSPage() {
       const type = e?.detail?.type;
       if (type === 'teacher-attendance:updated' || type === 'sync:resumed') {
         syncFromServer();
+        queryClient.invalidateQueries({ queryKey: ['teacher-monthly-attendance'] });
       }
     };
     window.addEventListener('sia-attendance-updated', handleUpdate);
@@ -132,7 +110,7 @@ export default function MobileAbsenGPSPage() {
       window.removeEventListener('sia-attendance-updated', handleUpdate);
       window.removeEventListener('sia-realtime-update', handleRealtime);
     };
-  }, [user?.name, user?.teacherId, today]);
+  }, [user?.name, user?.teacherId, today, queryClient]);
 
   const proximity = evaluateClientGeofence(coords, schoolGeofence);
   const distance = proximity.distanceMeters;
@@ -231,6 +209,7 @@ export default function MobileAbsenGPSPage() {
             window.dispatchEvent(new CustomEvent('sia-user-roles-updated'));
           }
         }
+        queryClient.invalidateQueries({ queryKey: ['teacher-monthly-attendance'] });
         setCoords(null);
       } else {
         if (res.geofence) {
@@ -291,8 +270,8 @@ export default function MobileAbsenGPSPage() {
         </div>
       )}
 
-      <div className="sia-client-gps-grid">
-        {/* Left/Top: Geofence Verification & Action Controls */}
+      <div style={{ display: 'flex', flexDirection: 'column', gap: '18px' }}>
+        {/* Top: Geofence Verification & Action Controls */}
         <section className="sia-client-surface" style={{ padding: '20px' }}>
           <div style={{ display: 'flex', alignItems: 'flex-start', gap: '12px', marginBottom: '16px' }}>
             <div
@@ -478,73 +457,8 @@ export default function MobileAbsenGPSPage() {
           </div>
         </section>
 
-        {/* Right/Bottom: Today's Attendance Record */}
-        <section className="sia-client-surface" style={{ padding: '20px' }}>
-          <div style={{ fontSize: '13px', fontWeight: 600, color: '#334155', marginBottom: '14px' }}>
-            Ringkasan Presensi Hari Ini
-          </div>
-
-          <div
-            style={{
-              display: 'flex',
-              justifyContent: 'space-between',
-              alignItems: 'center',
-              paddingBottom: '12px',
-              marginBottom: '12px',
-              borderBottom: '1px solid #EEF1F5',
-            }}
-          >
-            <span style={{ fontSize: '13px', color: '#64748B' }}>Status</span>
-            <span style={{ fontSize: '14px', fontWeight: 700, color: statusDisplay.color }}>
-              {statusDisplay.label}
-            </span>
-          </div>
-
-          <div
-            style={{
-              display: 'flex',
-              justifyContent: 'space-between',
-              alignItems: 'center',
-              paddingBottom: '12px',
-              marginBottom: '12px',
-              borderBottom: '1px solid #EEF1F5',
-              fontVariantNumeric: 'tabular-nums',
-            }}
-          >
-            <span style={{ fontSize: '13px', color: '#64748B' }}>Jam Masuk</span>
-            <span
-              style={{
-                fontFamily: 'var(--font-mono)',
-                fontSize: '14px',
-                fontWeight: 600,
-                color: todayRecord?.timeIn ? '#0F172A' : '#94A3B8',
-              }}
-            >
-              {todayRecord?.timeIn ? `${todayRecord.timeIn} WIB` : '--:--'}
-            </span>
-          </div>
-
-          <div
-            style={{
-              display: 'flex',
-              justifyContent: 'space-between',
-              alignItems: 'center',
-              fontVariantNumeric: 'tabular-nums',
-            }}
-          >
-            <span style={{ fontSize: '13px', color: '#64748B' }}>Jam Pulang</span>
-            <span
-              style={{
-                fontFamily: 'var(--font-mono)',
-                fontSize: '14px',
-                fontWeight: 600,
-                color: todayRecord?.timeOut ? '#0F172A' : '#94A3B8',
-              }}
-            >
-              {todayRecord?.timeOut ? `${todayRecord.timeOut} WIB` : '--:--'}
-            </span>
-          </div>
-        </section>
+        {/* Bottom: Rekap Kehadiran Bulanan Guru (Gaya Tabel Excel H/I/S/A + Persentase) */}
+        <TeacherMonthlyRecapTable todayRecord={todayRecord} />
       </div>
     </div>
   );

@@ -572,13 +572,20 @@ app.put('/api/settings/geofence', requireRole('admin'), async (req, res) => {
 // 2. Guru Absensi (GET — protected for school staff/teachers/admin)
 app.get('/api/guru/absen', requireRole('admin', 'guru', 'staff', 'kepsek'), async (req, res) => {
   res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
-  const { date, teacherName, guruId, teacherId } = req.query; // YYYY-MM-DD
+  const { date, month, teacherName, guruId, teacherId } = req.query; // date: YYYY-MM-DD, month: YYYY-MM
   try {
     let where = {};
     if (date && /^\d{4}-\d{2}-\d{2}$/.test(String(date))) {
       const dayStart = new Date(`${date}T00:00:00.000Z`);
       const dayEnd = new Date(dayStart.getTime() + 24 * 60 * 60 * 1000);
       where.tanggal = { gte: dayStart, lt: dayEnd };
+    } else if (month && /^\d{4}-\d{2}$/.test(String(month))) {
+      const [y, m] = String(month).split('-').map(Number);
+      if (m >= 1 && m <= 12) {
+        const monthStart = new Date(Date.UTC(y, m - 1, 1));
+        const nextMonthStart = new Date(Date.UTC(y, m, 1));
+        where.tanggal = { gte: monthStart, lt: nextMonthStart };
+      }
     }
     const targetGuruId =
       teacherId ||
@@ -598,8 +605,8 @@ app.get('/api/guru/absen', requireRole('admin', 'guru', 'staff', 'kepsek'), asyn
         ...ABSENSI_GURU_CORE_SELECT,
         guru: { select: { id: true, name: true } },
       },
-      orderBy: { createdAt: 'desc' },
-      ...(date ? {} : { take: 1000 }),
+      orderBy: { tanggal: 'asc' },
+      ...(date || month ? {} : { take: 1000 }),
     });
 
     const mapped = absensi.map(a => ({

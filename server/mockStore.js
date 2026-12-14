@@ -2199,10 +2199,14 @@ export function createMockApiRouter() {
 
   // --- Guru Absensi (Protected & Server-Side Geofence Enforced) ---
   router.get('/guru/absen', requireRole('admin', 'guru', 'staff', 'kepsek'), (req, res) => {
-    const { date, teacherName, guruId, teacherId } = req.query;
+    const { date, month, teacherName, guruId, teacherId } = req.query;
     const targetGuruId = teacherId || guruId;
     let list = [...absensiGuruList];
     if (date) list = list.filter(a => a.tanggal === date);
+    else if (month && /^\d{4}-\d{2}$/.test(String(month))) {
+      const prefix = `${String(month)}-`;
+      list = list.filter(a => String(a.tanggal || '').startsWith(prefix));
+    }
     if (targetGuruId) list = list.filter(a => a.guruId === targetGuruId);
     else if (teacherName) list = list.filter(a => a.guruName === teacherName);
 
