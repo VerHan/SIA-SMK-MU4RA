@@ -157,13 +157,20 @@ test('evaluateGeofenceProximity allows bounded indoor GPS drift while blocking s
 });
 
 test('resolveFunctionalRoles supports explicit multi-role arrays and backward-compatible legacy fallback', () => {
-  assert.deepEqual(FUNCTIONAL_ROLES, ['kepsek', 'guru_piket', 'wali_kelas', 'guru_mapel']);
+  assert.deepEqual(FUNCTIONAL_ROLES, [
+    'kepsek',
+    'wakasek_kesiswaan',
+    'wakasek_kurikulum',
+    'guru_piket',
+    'wali_kelas',
+    'guru_mapel',
+  ]);
 
   const explicit = resolveFunctionalRoles({
     role: 'guru',
-    roles: ['KEPSEK', 'guru_piket', 'wali_kelas', 'unknown_role'],
+    roles: ['KEPSEK', 'wakasek_kesiswaan', 'guru_piket', 'wali_kelas', 'unknown_role'],
   });
-  assert.deepEqual(explicit, ['kepsek', 'guru_piket', 'wali_kelas']);
+  assert.deepEqual(explicit, ['kepsek', 'wakasek_kesiswaan', 'guru_piket', 'wali_kelas']);
 
   const legacyGuruPiketWali = resolveFunctionalRoles(
     { role: 'guru', roles: [], isPiket: true },
@@ -185,6 +192,25 @@ test('buildUserCapabilities enforces granular permissions for combined and singl
   assert.equal(piketOnly.canInputGrades, false);
   assert.equal(piketOnly.canSuperviseClasses, false);
   assert.equal(piketOnly.canMonitorHomeroom, false);
+  assert.equal(piketOnly.canSubmitPublicNews, true);
+  assert.equal(piketOnly.canPublishInternalNews, false);
+  assert.equal(piketOnly.canModeratePortalNews, false);
+
+  const wakasekKesiswaan = buildUserCapabilities(
+    { role: 'guru', roles: ['wakasek_kesiswaan', 'guru_mapel'] },
+    []
+  );
+  assert.equal(wakasekKesiswaan.canSubmitPublicNews, true);
+  assert.equal(wakasekKesiswaan.canPublishInternalNews, true);
+  assert.equal(wakasekKesiswaan.isWakasekKesiswaan, true);
+  assert.equal(wakasekKesiswaan.canModeratePortalNews, false);
+
+  const guardian = buildUserCapabilities(
+    { role: 'wali_murid', studentId: 's1' },
+    []
+  );
+  assert.equal(guardian.canSubmitPublicNews, false);
+  assert.equal(guardian.canPublishInternalNews, false);
 
   const waliWithoutClass = buildUserCapabilities(
     { role: 'guru', roles: ['wali_kelas'] },
@@ -202,6 +228,7 @@ test('buildUserCapabilities enforces granular permissions for combined and singl
   assert.equal(combinedTeacher.canTeachSubjects, true);
   assert.equal(combinedTeacher.canInputMapel, true);
   assert.equal(combinedTeacher.canInputGrades, true);
+  assert.equal(combinedTeacher.canPublishInternalNews, true);
 });
 
 test('isTeacherAssignedToPair isolates shared subjects across teachers and allows multi-subject teachers', () => {

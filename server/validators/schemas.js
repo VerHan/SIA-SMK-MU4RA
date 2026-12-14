@@ -5,7 +5,14 @@ const HHMM_REGEX = /^([01]\d|2[0-3]):[0-5]\d$/;
 const DATE_REGEX = /^\d{4}-\d{2}-\d{2}$/;
 
 const VALID_ROLE_ENUM = z.enum(['admin', 'guru', 'staff', 'kepsek', 'wali_murid']);
-const VALID_FUNCTIONAL_ROLE_ENUM = z.enum(['kepsek', 'guru_piket', 'wali_kelas', 'guru_mapel']);
+const VALID_FUNCTIONAL_ROLE_ENUM = z.enum([
+  'kepsek',
+  'wakasek_kesiswaan',
+  'wakasek_kurikulum',
+  'guru_piket',
+  'wali_kelas',
+  'guru_mapel',
+]);
 
 const teachingAssignmentInputSchema = z.object({
   subjectId: z.string().trim().min(1, 'Mata pelajaran wajib dipilih.'),

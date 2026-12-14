@@ -6,6 +6,7 @@
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { getGuardianOverview } from '../../services/api';
+import InternalInfoBoard from '../../components/mobile/InternalInfoBoard';
 
 const TIER_STYLES = {
   hijau: { bg: '#ECFDF5', border: '#A7F3D0', text: '#065F46', dot: '#10B981' },
@@ -375,6 +376,9 @@ export default function MobileGuardianPage() {
           )}
         </div>
       </div>
+
+      {/* Papan Info Internal (hanya tampil jika ada edaran khusus semua warga / wali murid) */}
+      <InternalInfoBoard variant="compact" hideWhenEmpty maxItems={2} />
     </div>
   );
 }

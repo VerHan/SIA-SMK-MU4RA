@@ -1,7 +1,13 @@
 /* ============================================================
-   MobileHomePage.jsx — Beranda Web Client Terpadu (Multi-Role)
-   Anti-slop institutional layout: single focal anchor,
-   hairline rows, zero pastel candy cards, responsive 2-col grid.
+   MobileHomePage.jsx — Beranda Web Client Guru & Staff (SIA)
+   Urutan & Tata Letak Sesuai Rancangan:
+   1. Card Sapaan 2-Kolom (Kiri: Ucapan + Nama Lengkap & Gelar + Role |
+      Kanan: Hari, Angka Tanggal Besar di tengah, Bulan ke bawah)
+   2. Card Berita Internal Besar (bergambar, tag kategori & tanggal —
+      khusus berita internal SIA saja)
+   3. Jadwal Kelas & Tugas Aktif Hari Ini
+   4. Waktu Presensi Kehadiran (Masuk & Pulang)
+   5. Layanan Akademik
    ============================================================ */
 
 import { useState, useEffect, useMemo } from 'react';
@@ -15,9 +21,10 @@ import {
   getCachedAttendance,
   setCachedAttendance,
   getJakartaToday,
+  getMyNewsSubmissions,
 } from '../../services/api';
 import { DAYS, FUNCTIONAL_ROLE_META } from '../../config/constants';
-import NewsSlider from '../../components/mobile/NewsSlider';
+import InternalInfoBoard from '../../components/mobile/InternalInfoBoard';
 import FeatureGrid from '../../components/mobile/FeatureGrid';
 
 function getGreeting() {
@@ -26,10 +33,6 @@ function getGreeting() {
   if (h < 15) return 'Selamat Siang';
   if (h < 18) return 'Selamat Sore';
   return 'Selamat Malam';
-}
-
-function getInitials(name = '') {
-  return name.split(' ').slice(0, 2).map(n => n[0]).join('').toUpperCase() || 'G';
 }
 
 function getRoleLabel(role) {
@@ -68,6 +71,7 @@ export default function MobileHomePage() {
   const canTeach = hasCapability('canTeachSubjects');
   const canHomeroom = hasCapability('canMonitorHomeroom') && homeroomClasses.length > 0;
   const canPiket = hasCapability('canInputPiket');
+  const canSubmitNews = hasCapability('canSubmitPublicNews');
 
   const [absenRecord, setAbsenRecord] = useState(() => getCachedAttendance(user?.name, today));
 
@@ -77,18 +81,23 @@ export default function MobileHomePage() {
     const cached = getCachedAttendance(user.name, today);
     if (cached) setAbsenRecord(cached);
 
-    getTeacherAttendance(today, user.name, user.teacherId).then(data => {
-      const rec = Array.isArray(data)
-        ? data.find(
-            r => (r.teacherId === user.teacherId || r.teacherName === user.name || r.guruName === user.name)
-              && (r.date === today || r.tanggal === today)
-          )
-        : null;
-      if (rec) {
-        setAbsenRecord(rec);
-        setCachedAttendance(user.name, today, rec);
-      }
-    }).catch(() => {});
+    getTeacherAttendance(today, user.name, user.teacherId)
+      .then((data) => {
+        const rec = Array.isArray(data)
+          ? data.find(
+              (r) =>
+                (r.teacherId === user.teacherId ||
+                  r.teacherName === user.name ||
+                  r.guruName === user.name) &&
+                (r.date === today || r.tanggal === today)
+            )
+          : null;
+        if (rec) {
+          setAbsenRecord(rec);
+          setCachedAttendance(user.name, today, rec);
+        }
+      })
+      .catch(() => {});
 
     const handleUpdate = (e) => {
       if (e.detail?.teacherName === user.name && e.detail?.date === today) {
@@ -112,41 +121,54 @@ export default function MobileHomePage() {
     staleTime: 5 * 60 * 1000,
   });
 
-  const nextClass = useMemo(() => {
-    if (!user?.name || todaySchedules.length === 0) return null;
-    const mySchedules = todaySchedules
-      .filter(s => {
+  const { data: myNewsSubmissions = [] } = useQuery({
+    queryKey: ['my-news-submissions'],
+    queryFn: getMyNewsSubmissions,
+    enabled: canSubmitNews,
+    staleTime: 2 * 60 * 1000,
+  });
+
+  const needsRevisionCount = useMemo(
+    () => myNewsSubmissions.filter((item) => item.status === 'revisi').length,
+    [myNewsSubmissions]
+  );
+
+  const myTodayClasses = useMemo(() => {
+    if (!user?.name || todaySchedules.length === 0) return [];
+    return todaySchedules
+      .filter((s) => {
         if (user.teacherId && s.teacherId && String(s.teacherId) === String(user.teacherId)) return true;
         if (s.teacher === user.name) return true;
         return false;
       })
-      .sort((a, b) => (a.jamKe || 0) - (b.jamKe || 0));
-
-    if (mySchedules.length === 0) return null;
-
-    const withTime = mySchedules.map(s => {
-      const jamKe = Number(s.jamKe) || 1;
-      const slot = timeSlots.find(t => t.type === 'pelajaran' && Number(t.jamKe) === jamKe);
-      const fallbackStart = 7 * 60 + (jamKe - 1) * 45;
-      const startMinute = parseMinutes(slot?.start, fallbackStart);
-      const endMinute = parseMinutes(slot?.end, startMinute + 45);
-      const timeLabel = slot?.start ? `${slot.start}–${slot.end}` : `Jam ${jamKe}`;
-      return { ...s, startMinute, endMinute, timeLabel };
-    });
-
-    const ongoing = withTime.find(s => nowMinutes >= s.startMinute && nowMinutes < s.endMinute);
-    if (ongoing) return { ...ongoing, status: 'ongoing' };
-
-    const upcoming = withTime.find(s => s.startMinute > nowMinutes);
-    if (upcoming) return { ...upcoming, status: 'upcoming' };
-
-    return { ...withTime[withTime.length - 1], status: 'done' };
+      .sort((a, b) => (a.jamKe || 0) - (b.jamKe || 0))
+      .map((s) => {
+        const jamKe = Number(s.jamKe) || 1;
+        const slot = timeSlots.find((t) => t.type === 'pelajaran' && Number(t.jamKe) === jamKe);
+        const fallbackStart = 7 * 60 + (jamKe - 1) * 45;
+        const startMinute = parseMinutes(slot?.start, fallbackStart);
+        const endMinute = parseMinutes(slot?.end, startMinute + 45);
+        const timeLabel = slot?.start ? `${slot.start}–${slot.end}` : `Jam ke-${jamKe}`;
+        let status = 'upcoming';
+        if (nowMinutes >= startMinute && nowMinutes < endMinute) status = 'ongoing';
+        else if (nowMinutes >= endMinute) status = 'done';
+        return { ...s, startMinute, endMinute, timeLabel, status };
+      });
   }, [todaySchedules, timeSlots, user?.name, user?.teacherId, nowMinutes]);
+
+  const nextClass = useMemo(() => {
+    if (myTodayClasses.length === 0) return null;
+    const ongoing = myTodayClasses.find((s) => s.status === 'ongoing');
+    if (ongoing) return ongoing;
+    const upcoming = myTodayClasses.find((s) => s.status === 'upcoming');
+    if (upcoming) return upcoming;
+    return myTodayClasses[myTodayClasses.length - 1];
+  }, [myTodayClasses]);
 
   const activeRolesSubtitle = useMemo(() => {
     if (functionalRoles.length > 0) {
       return functionalRoles
-        .map(r => FUNCTIONAL_ROLE_META[r]?.shortLabel || r)
+        .map((r) => FUNCTIONAL_ROLE_META[r]?.shortLabel || r)
         .join(' · ');
     }
     return getRoleLabel(user?.role);
@@ -158,20 +180,20 @@ export default function MobileHomePage() {
     done: { text: 'Selesai hari ini', color: '#64748B' },
   };
 
-  /* Unified role-aware tasks as clean hairline list rows */
+  /* Jadwal Kelas & Tugas Aktif */
   const agendaRows = useMemo(() => {
     const rows = [];
 
     if (canTeach) {
       rows.push({
         key: 'mapel',
-        label: 'Jam Mengajar',
-        title: nextClass ? nextClass.subject : 'Belum ada sesi hari ini',
+        label: myTodayClasses.length > 0 ? `Jadwal Kelas Hari Ini (${myTodayClasses.length} sesi)` : 'Jadwal Kelas Hari Ini',
+        title: nextClass ? `${nextClass.subject} — ${nextClass.class}` : 'Tidak ada jadwal mengajar hari ini',
         meta: nextClass
-          ? `${nextClass.class} · ${nextClass.timeLabel} · ${classStatusMeta[nextClass.status]?.text || ''}`
-          : (teachingAssignments.length > 0
-            ? `${teachingAssignments.length} kelas ampu aktif`
-            : 'Buka jadwal mingguan'),
+          ? `${nextClass.timeLabel} WIB · ${classStatusMeta[nextClass.status]?.text || ''}`
+          : teachingAssignments.length > 0
+            ? `${teachingAssignments.length} kelas ampu aktif · Lihat jadwal pekan ini`
+            : 'Buka jadwal mingguan',
         metaColor: nextClass ? classStatusMeta[nextClass.status]?.color : '#64748B',
         path: nextClass ? '/app/absen-mapel' : '/app/jadwal',
       });
@@ -192,7 +214,7 @@ export default function MobileHomePage() {
       rows.push({
         key: 'wali',
         label: 'Perwalian Kelas',
-        title: homeroomClasses.map(c => c.name).slice(0, 2).join(', '),
+        title: homeroomClasses.map((c) => c.name).slice(0, 2).join(', '),
         meta: 'Cek rekap kehadiran piket & mata pelajaran siswa binaan',
         metaColor: '#64748B',
         path: '/app/wali-kelas',
@@ -211,7 +233,16 @@ export default function MobileHomePage() {
     }
 
     return rows;
-  }, [canSupervise, canTeach, canHomeroom, canPiket, nextClass, teachingAssignments.length, homeroomClasses]);
+  }, [
+    canSupervise,
+    canTeach,
+    canHomeroom,
+    canPiket,
+    nextClass,
+    myTodayClasses.length,
+    teachingAssignments.length,
+    homeroomClasses,
+  ]);
 
   const hasCheckedIn = Boolean(absenRecord?.timeIn);
   const hasCheckedOut = Boolean(absenRecord?.timeOut);
@@ -221,195 +252,207 @@ export default function MobileHomePage() {
       ? 'Absen Pulang'
       : 'Lihat Presensi';
 
-  const formattedDate = now.toLocaleDateString('id-ID', {
-    weekday: 'long',
-    day: 'numeric',
-    month: 'long',
-    year: 'numeric',
-  });
+  // Split date parts for the right-column vertical calendar block
+  const dayLabel = now.toLocaleDateString('id-ID', { weekday: 'long' });
+  const dateNumber = now.getDate();
+  const monthLabel = now.toLocaleDateString('id-ID', { month: 'long' });
+
+  const fullTeacherName = user?.name || 'Bapak/Ibu Guru';
 
   return (
-    <div style={{ padding: '20px 16px 28px' }}>
-      {/* Editorial Greeting Header (No card box, clean typography) */}
-      <div
+    <div style={{ padding: '18px 16px 32px' }}>
+      {/* ============================================================
+          1. CARD SAPAAN 2-KOLOM (KIRI: UCAPAN, NAMA LENGKAP + GELAR, ROLE
+             | KANAN: HARI, TANGGAL BESAR DI TENGAH, BULAN KE BAWAH)
+          ============================================================ */}
+      <section
+        className="sia-client-surface"
         style={{
-          display: 'flex',
+          marginBottom: '18px',
+          padding: '18px 18px',
+          borderRadius: '16px',
+          borderColor: '#DCE3EC',
+          background: '#FFFFFF',
+          display: 'grid',
+          gridTemplateColumns: 'minmax(0, 1fr) auto',
           alignItems: 'center',
-          justifyContent: 'space-between',
           gap: '16px',
-          marginBottom: '20px',
         }}
       >
-        <div style={{ display: 'flex', alignItems: 'center', gap: '12px', minWidth: 0 }}>
+        {/* Kolom Kiri: Ucapan -> Nama Lengkap + Gelar -> Role */}
+        <div style={{ minWidth: 0 }}>
           <div
             style={{
-              width: '44px',
-              height: '44px',
-              borderRadius: '12px',
-              flexShrink: 0,
-              background: '#0F172A',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              fontSize: '15px',
-              fontWeight: 700,
-              color: '#FFFFFF',
-              overflow: 'hidden',
+              fontSize: '13px',
+              fontWeight: 600,
+              color: '#1D4ED8',
+              letterSpacing: '0.01em',
+              marginBottom: '4px',
             }}
           >
-            {user?.avatar ? (
-              <img
-                src={user.avatar}
-                alt={user?.name || 'Profil'}
-                referrerPolicy="no-referrer"
-                style={{ width: '100%', height: '100%', objectFit: 'cover' }}
-              />
-            ) : (
-              getInitials(user?.name)
-            )}
+            {getGreeting()},
           </div>
 
-          <div style={{ minWidth: 0 }}>
-            <h1
-              style={{
-                fontSize: '19px',
-                fontWeight: 700,
-                color: '#0F172A',
-                letterSpacing: '-0.02em',
-                lineHeight: 1.25,
-                margin: 0,
-                whiteSpace: 'nowrap',
-                overflow: 'hidden',
-                textOverflow: 'ellipsis',
-              }}
-            >
-              {getGreeting()}, {user?.name?.split(',')[0]?.split(' ')[0] || 'Guru'}
-            </h1>
-            <p
-              style={{
-                fontSize: '12.5px',
-                color: '#64748B',
-                margin: '2px 0 0',
-                whiteSpace: 'nowrap',
-                overflow: 'hidden',
-                textOverflow: 'ellipsis',
-              }}
-            >
-              <span>{activeRolesSubtitle}</span>
-              <span aria-hidden="true"> · </span>
-              <span style={{ fontVariantNumeric: 'tabular-nums' }}>{formattedDate}</span>
-            </p>
+          <h1
+            style={{
+              margin: '0 0 6px',
+              fontSize: 'clamp(17px, 4.3vw, 21px)',
+              fontWeight: 800,
+              color: '#0F254A',
+              letterSpacing: '-0.02em',
+              lineHeight: 1.25,
+              wordBreak: 'break-word',
+            }}
+          >
+            {fullTeacherName}
+          </h1>
+
+          <div
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              flexWrap: 'wrap',
+              gap: '6px',
+              fontSize: '12px',
+              fontWeight: 600,
+              color: '#475569',
+            }}
+          >
+            <span>{activeRolesSubtitle}</span>
           </div>
         </div>
-      </div>
 
-      {/* Main Responsive Workspace Grid */}
+        {/* Kolom Kanan: Hari -> Tanggal Besar di Tengah -> Bulan ke Bawah */}
+        <div
+          aria-label={`${dayLabel}, ${dateNumber} ${monthLabel}`}
+          style={{
+            minWidth: '88px',
+            paddingLeft: '16px',
+            borderLeft: '1px solid #E2E8F0',
+            display: 'flex',
+            flexDirection: 'column',
+            alignItems: 'center',
+            justifyContent: 'center',
+            textAlign: 'center',
+            gap: '3px',
+            flexShrink: 0,
+          }}
+        >
+          <span
+            style={{
+              fontSize: '11px',
+              fontWeight: 700,
+              textTransform: 'uppercase',
+              letterSpacing: '0.06em',
+              color: '#1D4ED8',
+              lineHeight: 1.2,
+            }}
+          >
+            {dayLabel}
+          </span>
+          <span
+            style={{
+              fontSize: 'clamp(32px, 8vw, 38px)',
+              fontWeight: 800,
+              color: '#0F254A',
+              lineHeight: 1,
+              letterSpacing: '-0.03em',
+              fontVariantNumeric: 'tabular-nums',
+              margin: '2px 0',
+            }}
+          >
+            {dateNumber}
+          </span>
+          <span
+            style={{
+              fontSize: '12px',
+              fontWeight: 600,
+              color: '#475569',
+              lineHeight: 1.2,
+            }}
+          >
+            {monthLabel}
+          </span>
+        </div>
+      </section>
+
+      {/* Pengingat Revisi Berita (hanya tampil jika ada catatan revisi dari Admin Profil) */}
+      {needsRevisionCount > 0 && (
+        <button
+          type="button"
+          onClick={() => navigate('/app/berita-kegiatan?tab=kiriman')}
+          style={{
+            width: '100%',
+            marginBottom: '18px',
+            padding: '13px 16px',
+            borderRadius: '12px',
+            border: '1px solid #FECACA',
+            background: '#FEF2F2',
+            color: '#991B1B',
+            textAlign: 'left',
+            cursor: 'pointer',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: '10px',
+          }}
+        >
+          <div>
+            <div style={{ fontSize: '13px', fontWeight: 700 }}>
+              {needsRevisionCount} Kiriman Berita Perlu Revisi
+            </div>
+            <div style={{ fontSize: '12px', color: '#B91C1C', marginTop: '2px' }}>
+              Ketuk untuk melihat catatan Admin Profil dan memperbaiki tulisan Anda.
+            </div>
+          </div>
+          <span style={{ fontSize: '12px', fontWeight: 700, whiteSpace: 'nowrap' }}>
+            Buka →
+          </span>
+        </button>
+      )}
+
+      {/* ============================================================
+          MAIN WORKSPACE GRID
+          Urutan Mobile: 2. Berita Internal -> 3. Jadwal Kelas ->
+                         4. Waktu Presensi Kehadiran -> 5. Layanan Akademik
+          ============================================================ */}
       <div className="sia-client-home-grid">
-        {/* Left Column: Primary Focal Anchor + Today's Agenda */}
+        {/* Kolom Utama (Atas di Mobile / Kiri di Desktop): Berita Internal + Jadwal Kelas */}
         <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
-          {/* FOCAL ANCHOR: Today's Attendance Surface */}
-          <section className="sia-client-surface" style={{ padding: '18px 20px' }}>
-            <div
-              style={{
-                display: 'flex',
-                alignItems: 'flex-start',
-                justifyContent: 'space-between',
-                gap: '12px',
-                marginBottom: '16px',
-              }}
-            >
-              <div>
-                <p style={{ fontSize: '12.5px', fontWeight: 500, color: '#64748B', margin: '0 0 4px' }}>
-                  Presensi Hari Ini
-                </p>
-                <div
-                  style={{
-                    fontSize: '18px',
-                    fontWeight: 700,
-                    color: hasCheckedIn ? '#047857' : '#0F172A',
-                    letterSpacing: '-0.02em',
-                  }}
-                >
-                  {hasCheckedIn ? (hasCheckedOut ? 'Presensi Lengkap' : 'Sudah Absen Masuk') : 'Belum Absen Masuk'}
-                </div>
-              </div>
+          {/* 2. BERITA INTERNAL BESAR (BERGAMBAR, TAG & TANGGAL) */}
+          <InternalInfoBoard variant="featured" maxItems={5} />
 
-              <button
-                type="button"
-                onClick={() => navigate('/app/absen-gps')}
-                style={{
-                  minHeight: '44px',
-                  padding: '0 18px',
-                  borderRadius: '10px',
-                  border: 'none',
-                  background: hasCheckedIn && hasCheckedOut ? '#F1F5F9' : '#1D4ED8',
-                  color: hasCheckedIn && hasCheckedOut ? '#0F172A' : '#FFFFFF',
-                  fontSize: '13.5px',
-                  fontWeight: 600,
-                  cursor: 'pointer',
-                  whiteSpace: 'nowrap',
-                  flexShrink: 0,
-                  transition: 'opacity 150ms ease, transform 150ms ease',
-                }}
-              >
-                {attendanceCtaLabel}
-              </button>
-            </div>
-
-            {/* Clean Tabular Metrics Split (No nested boxes) */}
-            <div
-              style={{
-                display: 'grid',
-                gridTemplateColumns: 'repeat(2, minmax(0, 1fr))',
-                paddingTop: '14px',
-                borderTop: '1px solid #EEF1F5',
-                gap: '16px',
-                fontVariantNumeric: 'tabular-nums',
-              }}
-            >
-              <div>
-                <div style={{ fontSize: '12px', color: '#64748B', marginBottom: '2px' }}>Jam Masuk</div>
-                <div
-                  style={{
-                    fontFamily: 'var(--font-mono)',
-                    fontSize: '18px',
-                    fontWeight: 600,
-                    color: absenRecord?.timeIn ? '#0F172A' : '#94A3B8',
-                  }}
-                >
-                  {absenRecord?.timeIn ? `${absenRecord.timeIn} WIB` : '--:--'}
-                </div>
-              </div>
-
-              <div style={{ borderLeft: '1px solid #EEF1F5', paddingLeft: '16px' }}>
-                <div style={{ fontSize: '12px', color: '#64748B', marginBottom: '2px' }}>Jam Pulang</div>
-                <div
-                  style={{
-                    fontFamily: 'var(--font-mono)',
-                    fontSize: '18px',
-                    fontWeight: 600,
-                    color: absenRecord?.timeOut ? '#0F172A' : '#94A3B8',
-                  }}
-                >
-                  {absenRecord?.timeOut ? `${absenRecord.timeOut} WIB` : '--:--'}
-                </div>
-              </div>
-            </div>
-          </section>
-
-          {/* Role Agenda List (Single elevation, hairline dividers) */}
+          {/* 3. JADWAL KELAS & TUGAS AKTIF */}
           {agendaRows.length > 0 && (
             <section>
-              <h2
+              <div
                 style={{
-                  fontSize: '14px',
-                  fontWeight: 600,
-                  color: '#334155',
-                  margin: '0 0 10px 2px',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  marginBottom: '10px',
+                  padding: '0 2px',
                 }}
               >
-                Agenda & Tugas Aktif
-              </h2>
+                <h2 style={{ fontSize: '14.5px', fontWeight: 700, color: '#0F254A', margin: 0 }}>
+                  Jadwal Kelas & Tugas Hari Ini
+                </h2>
+                <button
+                  type="button"
+                  onClick={() => navigate('/app/jadwal')}
+                  style={{
+                    background: 'transparent',
+                    border: 'none',
+                    padding: '4px 2px',
+                    fontSize: '12.5px',
+                    fontWeight: 600,
+                    color: '#1D4ED8',
+                    cursor: 'pointer',
+                  }}
+                >
+                  Semua Jadwal
+                </button>
+              </div>
 
               <div className="sia-client-surface" style={{ overflow: 'hidden' }}>
                 {agendaRows.map((row, idx) => (
@@ -432,8 +475,12 @@ export default function MobileHomePage() {
                       cursor: 'pointer',
                       transition: 'background-color 150ms ease',
                     }}
-                    onMouseEnter={(e) => { e.currentTarget.style.backgroundColor = '#F8FAFC'; }}
-                    onMouseLeave={(e) => { e.currentTarget.style.backgroundColor = 'transparent'; }}
+                    onMouseEnter={(e) => {
+                      e.currentTarget.style.backgroundColor = '#F8FAFC';
+                    }}
+                    onMouseLeave={(e) => {
+                      e.currentTarget.style.backgroundColor = 'transparent';
+                    }}
                   >
                     <div style={{ minWidth: 0, flex: 1 }}>
                       <div style={{ fontSize: '12px', color: '#64748B', marginBottom: '2px' }}>
@@ -442,7 +489,7 @@ export default function MobileHomePage() {
                       <div
                         style={{
                           fontSize: '14.5px',
-                          fontWeight: 600,
+                          fontWeight: 700,
                           color: '#0F172A',
                           whiteSpace: 'nowrap',
                           overflow: 'hidden',
@@ -487,10 +534,115 @@ export default function MobileHomePage() {
           )}
         </div>
 
-        {/* Right Column: Menu Layanan + Pengumuman Sekolah */}
+        {/* Kolom Sekunder (Bawah di Mobile / Kanan di Desktop): Presensi Kehadiran + Layanan Akademik */}
         <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
+          {/* 4. WAKTU PRESENSI KEHADIRAN */}
+          <section>
+            <h2
+              style={{
+                fontSize: '14.5px',
+                fontWeight: 700,
+                color: '#0F254A',
+                margin: '0 0 10px 2px',
+              }}
+            >
+              Waktu Presensi Kehadiran
+            </h2>
+
+            <div className="sia-client-surface" style={{ padding: '18px 20px' }}>
+              <div
+                style={{
+                  display: 'flex',
+                  alignItems: 'flex-start',
+                  justifyContent: 'space-between',
+                  gap: '12px',
+                  marginBottom: '16px',
+                }}
+              >
+                <div>
+                  <p style={{ fontSize: '12.5px', fontWeight: 500, color: '#64748B', margin: '0 0 4px' }}>
+                    Status Hari Ini
+                  </p>
+                  <div
+                    style={{
+                      fontSize: '17.5px',
+                      fontWeight: 700,
+                      color: hasCheckedIn ? '#047857' : '#0F172A',
+                      letterSpacing: '-0.02em',
+                    }}
+                  >
+                    {hasCheckedIn
+                      ? hasCheckedOut
+                        ? 'Presensi Lengkap'
+                        : 'Sudah Absen Masuk'
+                      : 'Belum Absen Masuk'}
+                  </div>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => navigate('/app/absen-gps')}
+                  style={{
+                    minHeight: '44px',
+                    padding: '0 18px',
+                    borderRadius: '10px',
+                    border: 'none',
+                    background: hasCheckedIn && hasCheckedOut ? '#F1F5F9' : '#1D4ED8',
+                    color: hasCheckedIn && hasCheckedOut ? '#0F172A' : '#FFFFFF',
+                    fontSize: '13.5px',
+                    fontWeight: 600,
+                    cursor: 'pointer',
+                    whiteSpace: 'nowrap',
+                    flexShrink: 0,
+                  }}
+                >
+                  {attendanceCtaLabel}
+                </button>
+              </div>
+
+              <div
+                style={{
+                  display: 'grid',
+                  gridTemplateColumns: 'repeat(2, minmax(0, 1fr))',
+                  paddingTop: '14px',
+                  borderTop: '1px solid #EEF1F5',
+                  gap: '16px',
+                  fontVariantNumeric: 'tabular-nums',
+                }}
+              >
+                <div>
+                  <div style={{ fontSize: '12px', color: '#64748B', marginBottom: '2px' }}>Jam Masuk</div>
+                  <div
+                    style={{
+                      fontFamily: 'var(--font-mono)',
+                      fontSize: '18px',
+                      fontWeight: 600,
+                      color: absenRecord?.timeIn ? '#0F172A' : '#94A3B8',
+                    }}
+                  >
+                    {absenRecord?.timeIn ? `${absenRecord.timeIn} WIB` : '--:--'}
+                  </div>
+                </div>
+
+                <div style={{ borderLeft: '1px solid #EEF1F5', paddingLeft: '16px' }}>
+                  <div style={{ fontSize: '12px', color: '#64748B', marginBottom: '2px' }}>Jam Pulang</div>
+                  <div
+                    style={{
+                      fontFamily: 'var(--font-mono)',
+                      fontSize: '18px',
+                      fontWeight: 600,
+                      color: absenRecord?.timeOut ? '#0F172A' : '#94A3B8',
+                    }}
+                  >
+                    {absenRecord?.timeOut ? `${absenRecord.timeOut} WIB` : '--:--'}
+                  </div>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          {/* 5. LAYANAN AKADEMIK */}
           <FeatureGrid />
-          <NewsSlider />
         </div>
       </div>
     </div>

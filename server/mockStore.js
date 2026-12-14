@@ -98,6 +98,19 @@ import {
   validatePpdbSubmission,
   verifyPpdbPacketToken,
 } from './modules/ppdbService.js';
+import {
+  applyEditorialReviewAction,
+  computeEditorialCounts,
+  decodeEditorialRecord,
+  encodeEditorialContent,
+  getEditorialCapabilities,
+  getTodayJakartaYMD,
+  isVisibleToInternalUser,
+  isVisibleToPublic,
+  sortEditorialList,
+  toPublicArticleView,
+  validateAndPrepareEditorialPayload,
+} from './modules/editorialService.js';
 
 const newId = () => crypto.randomUUID();
 const VALID_PPDB_STATUSES = new Set(['Menunggu Verifikasi', 'Diterima', 'Cadangan', 'Ditolak']);
@@ -357,7 +370,70 @@ export function createMockApiRouter() {
   });
   let aturanPoinList = MOCK_BEHAVIOR_RULES.map(r => ({ ...r }));
   let poinSikapList = MOCK_BEHAVIOR_POINTS.map(p => ({ ...p }));
-  let beritaList = MOCK_NEWS.map(n => ({ ...n, isPublished: true }));
+  const todayYmd = getTodayJakartaYMD();
+  let beritaList = [
+    ...MOCK_NEWS.map((n, idx) => ({
+      ...n,
+      isPublished: true,
+      pinned: idx === 0,
+      status: 'tayang',
+      visibility: 'publik',
+      majorTag: idx === 0 ? 'Umum' : idx === 1 ? 'TKR' : 'DKV',
+    })),
+    {
+      id: 'news_queue_sample_1',
+      title: 'Praktik Pengukuran Rangkaian Listrik & Energi Siswa X TITL pada Mapel IPAS',
+      excerpt: 'Siswa kelas X TITL mempraktikkan pengukuran daya dan rangkaian sederhana secara langsung di laboratorium.',
+      content: encodeEditorialContent(
+        'Hari ini siswa kelas X TITL melaksanakan pembelajaran praktik pengukuran rangkaian listrik dan efisiensi energi bersama guru pengampu IPAS di laboratorium.\n\nSetiap kelompok berlatih merakit rangkaian sederhana, mengukur tegangan menggunakan multimeter digital, serta mencatat hasil pengamatan secara teliti.\n\nMelalui praktik langsung ini, siswa semakin memahami konsep dasar kelistrikan yang menjadi fondasi kejuruan TITL.',
+        {
+          visibility: 'publik',
+          audience: 'semua',
+          status: 'menunggu_review',
+          majorTag: 'TITL',
+          pinned: false,
+          authorUserId: 'user-guru',
+          authorRoleLabel: 'Guru Mapel',
+          gallery: [{ url: '/images/jurusan_titl.jpg', caption: 'Siswa X TITL berlatih pengukuran rangkaian' }],
+          coverImage: '/images/jurusan_titl.jpg',
+        }
+      ),
+      category: 'Pembelajaran & Praktik',
+      author: 'Budi Santoso, S.Pd.',
+      date: todayYmd,
+      image: '/images/jurusan_titl.jpg',
+      isPublished: false,
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+    },
+    {
+      id: 'news_internal_sample_1',
+      title: 'Rapat Koordinasi Kurikulum & Evaluasi Tengah Semester',
+      excerpt: 'Mohon kehadiran seluruh Bapak/Ibu Guru dan Staff pada rapat koordinasi di Ruang Guru pukul 13.00 WIB.',
+      content: encodeEditorialContent(
+        'Diberitahukan kepada seluruh Bapak/Ibu Guru dan Staff SMK Muhammadiyah 04 Bangsri bahwa akan diadakan rapat koordinasi persiapan evaluasi tengah semester.\n\nTempat: Ruang Guru Utama\nWaktu: Pukul 13.00 WIB - selesai\nAgenda: Sinkronisasi kisi-kisi soal, jadwal pengawasan, dan batas pengumpulan nilai.\n\nMohon kehadiran Bapak/Ibu tepat waktu.',
+        {
+          visibility: 'internal',
+          audience: 'guru_staff',
+          status: 'tayang',
+          majorTag: 'Umum',
+          pinned: true,
+          expiresAt: '2027-12-31',
+          authorUserId: 'user-admin',
+          authorRoleLabel: 'Wakasek / Kurikulum',
+          gallery: [],
+          coverImage: null,
+        }
+      ),
+      category: 'Rapat & Kedinasan',
+      author: 'Waka Kurikulum SMK MU4RA',
+      date: todayYmd,
+      image: null,
+      isPublished: false,
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+    },
+  ];
   let ppdbList = [
     {
       id: 'ppdb-seed-1',
@@ -843,55 +919,158 @@ export function createMockApiRouter() {
     res.json({ success: true, message: 'Akun pengguna berhasil dihapus.' });
   });
 
-  // --- Berita ---
+  // --- Berita Publik, Info Internal SIA & Antrean Redaksi ---
+  const getDecodedMockBerita = () =>
+    beritaList.map((b) => decodeEditorialRecord(b)).filter(Boolean);
+
   router.get('/berita', (req, res) => {
-    res.json([...beritaList].sort((a, b) => (b.date || '').localeCompare(a.date || '')));
+    const decoded = getDecodedMockBerita();
+    const wantsAll = req.query.all === '1' || req.query.all === 'true';
+    const caps = getEditorialCapabilities(req.authUser);
+
+    if (wantsAll && caps.canModeratePortalNews) {
+      return res.json(sortEditorialList(decoded));
+    }
+
+    const publicList = sortEditorialList(decoded.filter((item) => isVisibleToPublic(item))).map(
+      (item) => toPublicArticleView(item)
+    );
+    res.json(publicList);
+  });
+
+  router.get('/berita/internal', requireAuth, (req, res) => {
+    const decoded = getDecodedMockBerita();
+    const caps = getEditorialCapabilities(req.authUser);
+    const includeExpired =
+      (req.query.includeExpired === '1' || req.query.includeExpired === 'true') &&
+      caps.canPublishInternalNews;
+    const internalItems = sortEditorialList(
+      decoded.filter((item) => isVisibleToInternalUser(item, req.authUser, { includeExpired }))
+    );
+    res.json({ success: true, data: internalItems });
+  });
+
+  router.get('/berita/mine', requireRole('admin', 'staff', 'kepsek', 'guru'), (req, res) => {
+    const decoded = getDecodedMockBerita();
+    const mine = sortEditorialList(
+      decoded.filter((item) => item.authorUserId && item.authorUserId === req.authUser.id)
+    );
+    res.json({ success: true, data: mine });
+  });
+
+  router.get('/berita/queue', requireRole('admin', 'staff'), (req, res) => {
+    const decoded = sortEditorialList(getDecodedMockBerita());
+    const counts = computeEditorialCounts(decoded);
+    const statusFilter = String(req.query.status || 'all').trim().toLowerCase();
+    const visibilityFilter = String(req.query.visibility || 'all').trim().toLowerCase();
+    const filtered = decoded.filter((item) => {
+      const matchStatus = statusFilter === 'all' || item.status === statusFilter;
+      const matchVis = visibilityFilter === 'all' || item.visibility === visibilityFilter;
+      return matchStatus && matchVis;
+    });
+    res.json({ success: true, data: filtered, counts });
   });
 
   router.get('/berita/:id', (req, res) => {
-    const found = beritaList.find(b => b.id === req.params.id);
-    if (!found) return res.status(404).json({ error: 'Berita tidak ditemukan' });
-    res.json(found);
+    const raw = beritaList.find((b) => b.id === req.params.id);
+    if (!raw) return res.status(404).json({ error: 'Berita tidak ditemukan' });
+    const decoded = decodeEditorialRecord(raw);
+    const caps = getEditorialCapabilities(req.authUser);
+    if (isVisibleToPublic(decoded)) {
+      return res.json(caps.canModeratePortalNews ? decoded : toPublicArticleView(decoded));
+    }
+    if (req.authUser) {
+      const isAuthor = decoded.authorUserId && decoded.authorUserId === req.authUser.id;
+      if (caps.canModeratePortalNews || isAuthor || isVisibleToInternalUser(decoded, req.authUser)) {
+        return res.json(decoded);
+      }
+    }
+    return res.status(404).json({ error: 'Berita tidak ditemukan' });
   });
 
-  router.post('/berita', requireRole('admin', 'staff'), (req, res) => {
-    const { title, excerpt, content, category, author, date, image, isPublished } = req.body || {};
-    if (!title || !content) return res.status(400).json({ success: false, error: 'Judul dan isi berita wajib diisi.' });
+  router.post('/berita', requireRole('admin', 'staff', 'kepsek', 'guru'), (req, res) => {
+    const prepared = validateAndPrepareEditorialPayload(req.body || {}, req.authUser);
+    if (!prepared.valid) {
+      return res.status(prepared.statusCode || 400).json({ success: false, error: prepared.error });
+    }
+    const { dbFields, status, visibility } = prepared;
+    const nowIso = new Date().toISOString();
     const created = {
       id: newId(),
-      title: String(title).trim(),
-      excerpt: String(excerpt || content.slice(0, 150)).trim(),
-      content: String(content).trim(),
-      category: category || 'Pengumuman',
-      author: author || req.authUser?.name || 'Admin',
-      date: date || new Date().toISOString().split('T')[0],
-      image: sanitizeSafeUrl(image),
-      isPublished: isPublished !== false,
+      ...dbFields,
+      createdAt: nowIso,
+      updatedAt: nowIso,
     };
     beritaList.unshift(created);
-    res.json({ success: true, data: created, message: 'Berita berhasil diterbitkan!' });
+    const decoded = decodeEditorialRecord(created);
+    const msg =
+      status === 'draft'
+        ? 'Draf artikel berhasil disimpan.'
+        : status === 'menunggu_review'
+          ? 'Artikel berhasil dikirim ke Antrean Review Admin Profil.'
+          : visibility === 'internal'
+            ? 'Info internal berhasil diterbitkan di Client SIA.'
+            : 'Berita berhasil diterbitkan!';
+    res.json({ success: true, data: decoded, message: msg });
   });
 
-  router.put('/berita/:id', requireRole('admin', 'staff'), (req, res) => {
-    const idx = beritaList.findIndex(b => b.id === req.params.id);
-    if (idx === -1) return res.status(404).json({ success: false, error: 'Berita tidak ditemukan.' });
-    const { title, excerpt, content, category, author, date, image, isPublished } = req.body || {};
+  router.put('/berita/:id/review', requireRole('admin', 'staff'), (req, res) => {
+    const idx = beritaList.findIndex((b) => b.id === req.params.id);
+    if (idx === -1) return res.status(404).json({ success: false, error: 'Artikel tidak ditemukan.' });
+    const existing = decodeEditorialRecord(beritaList[idx]);
+    const reviewed = applyEditorialReviewAction(existing, req.body || {}, req.authUser);
+    if (!reviewed.valid) {
+      return res.status(reviewed.statusCode || 400).json({ success: false, error: reviewed.error });
+    }
+    const { dbFields, action } = reviewed;
     beritaList[idx] = {
       ...beritaList[idx],
-      ...(title ? { title: String(title).trim() } : {}),
-      ...(excerpt !== undefined ? { excerpt: String(excerpt).trim() } : {}),
-      ...(content ? { content: String(content).trim() } : {}),
-      ...(category ? { category } : {}),
-      ...(author ? { author } : {}),
-      ...(date ? { date } : {}),
-      ...(image !== undefined ? { image: sanitizeSafeUrl(image) } : {}),
-      ...(isPublished !== undefined ? { isPublished: Boolean(isPublished) } : {}),
+      ...dbFields,
+      updatedAt: new Date().toISOString(),
     };
-    res.json({ success: true, data: beritaList[idx], message: 'Berita berhasil diperbarui.' });
+    const decoded = decodeEditorialRecord(beritaList[idx]);
+    const actionMsg = {
+      approve: 'Artikel disetujui dan langsung tayang di Website Profil.',
+      revise: 'Artikel dikembalikan ke penulis dengan catatan revisi.',
+      archive: 'Artikel disembunyikan dan dipindahkan ke arsip.',
+      unarchive: 'Artikel dipulihkan dan tayang kembali.',
+      pin: 'Artikel disematkan di urutan paling atas.',
+      unpin: 'Sematan artikel dilepas.',
+    }[action] || 'Status artikel diperbarui.';
+    res.json({ success: true, data: decoded, message: actionMsg });
   });
 
-  router.delete('/berita/:id', requireRole('admin', 'staff'), (req, res) => {
-    beritaList = beritaList.filter(b => b.id !== req.params.id);
+  router.put('/berita/:id', requireRole('admin', 'staff', 'kepsek', 'guru'), (req, res) => {
+    const idx = beritaList.findIndex((b) => b.id === req.params.id);
+    if (idx === -1) return res.status(404).json({ success: false, error: 'Berita tidak ditemukan.' });
+    const existing = decodeEditorialRecord(beritaList[idx]);
+    const prepared = validateAndPrepareEditorialPayload(req.body || {}, req.authUser, { existing });
+    if (!prepared.valid) {
+      return res.status(prepared.statusCode || 400).json({ success: false, error: prepared.error });
+    }
+    beritaList[idx] = {
+      ...beritaList[idx],
+      ...prepared.dbFields,
+      updatedAt: new Date().toISOString(),
+    };
+    res.json({ success: true, data: decodeEditorialRecord(beritaList[idx]), message: 'Artikel berhasil diperbarui.' });
+  });
+
+  router.delete('/berita/:id', requireRole('admin', 'staff', 'kepsek', 'guru'), (req, res) => {
+    const found = beritaList.find((b) => b.id === req.params.id);
+    if (!found) return res.status(404).json({ success: false, error: 'Berita tidak ditemukan.' });
+    const existing = decodeEditorialRecord(found);
+    const caps = getEditorialCapabilities(req.authUser);
+    if (!caps.canModeratePortalNews) {
+      const isAuthor = existing.authorUserId && existing.authorUserId === req.authUser.id;
+      if (!isAuthor || (existing.status !== 'draft' && existing.status !== 'revisi')) {
+        return res.status(403).json({
+          success: false,
+          error: 'Anda hanya dapat menghapus draf atau tulisan revisi milik Anda sendiri.',
+        });
+      }
+    }
+    beritaList = beritaList.filter((b) => b.id !== req.params.id);
     res.json({ success: true, message: 'Berita berhasil dihapus.' });
   });
 
@@ -3100,7 +3279,9 @@ export function createMockApiRouter() {
       teacherAttendanceToday,
       recentTeacherAttendance,
       studentAttendanceToday,
-      upcomingEvents: beritaList.slice(0, 3),
+      upcomingEvents: sortEditorialList(
+        getDecodedMockBerita().filter((b) => isVisibleToPublic(b))
+      ).slice(0, 3),
       todayDuty: MOCK_DUTY_SCHEDULE.filter(d => d.hari === dayName),
       todaySchedule: todaySchedule.slice(0, 5),
       pendingPpdb,

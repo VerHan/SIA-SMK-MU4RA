@@ -1,49 +1,130 @@
 /* ============================================================
-   BeritaDetailPage — Detail Artikel & Berita SMK MU4RA
-   Desain: Clean Editorial dengan Hero Image & SVG Metadata
+   BeritaDetailPage — Detail Artikel & Berita Publik SMK MU4RA
+   - Galeri hingga 3 foto dokumentasi + pratinjau lightbox ramah HP
+   - Metadata penulis + peran, kategori, tag jurusan, estimasi baca
+   - Tombol 1-klik Bagikan ke WhatsApp & Salin Tautan
+   - Rekomendasi Berita Terkait di bagian bawah
    ============================================================ */
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { useParams, useNavigate, Link } from 'react-router-dom';
-import { getNewsById } from '../../services/api';
+import { getNews, getNewsById } from '../../services/api';
+import { SCHOOL_INFO } from '../../config/constants';
 import { formatDate } from '../../utils/helpers';
 import Button from '../../components/ui/Button';
+
+function estimateReadMinutes(text = '') {
+  const words = String(text).trim().split(/\s+/).filter(Boolean).length;
+  return Math.max(1, Math.ceil(words / 180));
+}
+
+function buildWhatsappShareUrl(article) {
+  const currentUrl =
+    typeof window !== 'undefined'
+      ? window.location.href
+      : `${SCHOOL_INFO.website}/berita/${encodeURIComponent(article.id)}`;
+  const lines = [
+    `*${article.title}*`,
+    '',
+    article.excerpt || '',
+    '',
+    `Baca selengkapnya di website resmi ${SCHOOL_INFO.name}:`,
+    currentUrl,
+  ].filter(Boolean);
+  return `https://wa.me/?text=${encodeURIComponent(lines.join('\n'))}`;
+}
 
 export default function BeritaDetailPage() {
   const { id } = useParams();
   const navigate = useNavigate();
   const [article, setArticle] = useState(null);
+  const [relatedNews, setRelatedNews] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [copied, setCopied] = useState(false);
+  const [lightboxPhoto, setLightboxPhoto] = useState(null);
 
   useEffect(() => {
+    let active = true;
     window.scrollTo(0, 0);
-    getNewsById(id).then(data => {
-      setArticle(data);
+    setLoading(true);
+    setCopied(false);
+    setLightboxPhoto(null);
+
+    Promise.all([getNewsById(id), getNews()]).then(([detail, allPublic]) => {
+      if (!active) return;
+      setArticle(detail);
+      if (detail && Array.isArray(allPublic)) {
+        const others = allPublic
+          .filter((n) => n && n.id !== detail.id && n.visibility !== 'internal')
+          .sort((a, b) => {
+            const scoreA =
+              (a.category === detail.category ? 2 : 0) +
+              (a.majorTag && a.majorTag === detail.majorTag && a.majorTag !== 'Umum' ? 1 : 0);
+            const scoreB =
+              (b.category === detail.category ? 2 : 0) +
+              (b.majorTag && b.majorTag === detail.majorTag && b.majorTag !== 'Umum' ? 1 : 0);
+            return scoreB - scoreA;
+          })
+          .slice(0, 3);
+        setRelatedNews(others);
+      } else {
+        setRelatedNews([]);
+      }
       setLoading(false);
     });
+
+    return () => {
+      active = false;
+    };
   }, [id]);
+
+  const gallery = useMemo(() => {
+    if (!article) return [];
+    if (Array.isArray(article.gallery) && article.gallery.length > 0) {
+      return article.gallery;
+    }
+    if (article.image) {
+      return [{ url: article.image, caption: '' }];
+    }
+    return [];
+  }, [article]);
+
+  const handleCopyLink = async () => {
+    if (typeof window === 'undefined') return;
+    try {
+      await navigator.clipboard.writeText(window.location.href);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2400);
+    } catch {
+      setCopied(false);
+    }
+  };
 
   if (loading) {
     return (
-      <div style={{
-        textAlign: 'center',
-        padding: 'var(--space-16) var(--space-6)',
-        color: '#64748B',
-        minHeight: '60vh',
-        display: 'flex',
-        flexDirection: 'column',
-        alignItems: 'center',
-        justifyContent: 'center',
-      }}>
-        <div style={{
-          width: '36px',
-          height: '36px',
-          border: '3px solid #E2E8F0',
-          borderTopColor: '#0046FF',
-          borderRadius: '50%',
-          animation: 'spin 0.8s linear infinite',
-          marginBottom: 'var(--space-3)',
-        }} />
+      <div
+        style={{
+          textAlign: 'center',
+          padding: 'var(--space-16) var(--space-6)',
+          color: '#64748B',
+          minHeight: '60vh',
+          display: 'flex',
+          flexDirection: 'column',
+          alignItems: 'center',
+          justifyContent: 'center',
+        }}
+      >
+        <div
+          style={{
+            width: '34px',
+            height: '34px',
+            border: '3px solid #E2E8F0',
+            borderTopColor: '#1D4ED8',
+            borderRadius: '50%',
+            animation: 'spin 0.8s linear infinite',
+            marginBottom: 'var(--space-3)',
+          }}
+        />
         <div>Memuat artikel...</div>
       </div>
     );
@@ -51,264 +132,523 @@ export default function BeritaDetailPage() {
 
   if (!article) {
     return (
-      <div style={{
-        textAlign: 'center',
-        padding: 'var(--space-16) var(--space-6)',
-        minHeight: '60vh',
-        display: 'flex',
-        flexDirection: 'column',
-        alignItems: 'center',
-        justifyContent: 'center',
-      }}>
-        <div style={{
-          width: '64px',
-          height: '64px',
-          borderRadius: '50%',
-          background: 'rgba(239, 68, 68, 0.1)',
-          color: '#EF4444',
+      <div
+        style={{
+          textAlign: 'center',
+          padding: 'var(--space-16) var(--space-6)',
+          minHeight: '60vh',
           display: 'flex',
+          flexDirection: 'column',
           alignItems: 'center',
           justifyContent: 'center',
-          marginBottom: 'var(--space-4)',
-        }}>
-          <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-            <circle cx="12" cy="12" r="10" />
-            <line x1="15" y1="9" x2="9" y2="15" />
-            <line x1="9" y1="9" x2="15" y2="15" />
-          </svg>
-        </div>
-        <h2 style={{ fontSize: 'var(--font-size-2xl)', fontWeight: '800', marginBottom: 'var(--space-2)' }}>
+        }}
+      >
+        <h2 style={{ fontSize: '1.5rem', fontWeight: 800, marginBottom: '8px', color: '#0F254A' }}>
           Artikel Tidak Ditemukan
         </h2>
-        <p style={{ color: '#64748B', marginBottom: 'var(--space-6)' }}>
-          Berita yang Anda cari mungkin telah dipindahkan atau tautan tidak valid.
+        <p style={{ color: '#64748B', marginBottom: '20px', maxWidth: '420px' }}>
+          Berita yang Anda cari mungkin telah diarsipkan atau tautan tidak valid.
         </p>
-        <Button onClick={() => navigate('/berita')}>← Kembali ke Portal Berita</Button>
+        <Button onClick={() => navigate('/berita')}>← Kembali ke Daftar Berita</Button>
       </div>
     );
   }
 
+  const coverPhoto = gallery[0] || null;
+  const extraPhotos = gallery.slice(1);
+  const readMinutes = estimateReadMinutes(article.content);
+  const paragraphs = String(article.content || '')
+    .split('\n')
+    .map((p) => p.trim())
+    .filter(Boolean);
+
   return (
-    <div style={{ background: '#F8FAFC', minHeight: '100vh', padding: 'var(--space-6) clamp(1rem, 4vw, 1.5rem) var(--space-14)' }}>
-      <article style={{
-        maxWidth: '820px',
-        margin: '0 auto',
-        background: '#FFFFFF',
-        borderRadius: '20px',
-        border: '1px solid #E2E8F0',
-        boxShadow: '0 10px 30px -10px rgba(0, 0, 0, 0.06)',
-        padding: 'clamp(1.25rem, 4vw, 3rem)',
-      }}>
-
-        {/* Breadcrumb Navigation */}
-        <div style={{
-          display: 'flex',
-          alignItems: 'center',
-          gap: '8px',
-          fontSize: '13px',
-          color: '#64748B',
-          marginBottom: 'var(--space-5)',
-          flexWrap: 'wrap',
-        }}>
-          <Link to="/" style={{ color: '#64748B', textDecoration: 'none' }}>Beranda</Link>
+    <div style={{ background: '#F8FAFC', minHeight: '100vh', padding: 'var(--space-6) clamp(1rem, 4vw, 1.5rem) var(--space-16)' }}>
+      <article
+        style={{
+          maxWidth: '840px',
+          margin: '0 auto',
+          background: '#FFFFFF',
+          borderRadius: '18px',
+          border: '1px solid #E2E8F0',
+          boxShadow: '0 8px 26px -10px rgba(15, 23, 42, 0.08)',
+          padding: 'clamp(1.25rem, 4vw, 2.75rem)',
+        }}
+      >
+        {/* Breadcrumb */}
+        <nav
+          aria-label="Navigasi halaman"
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: '8px',
+            fontSize: '0.8rem',
+            color: '#64748B',
+            marginBottom: '16px',
+            flexWrap: 'wrap',
+          }}
+        >
+          <Link to="/" style={{ color: '#64748B', textDecoration: 'none' }}>
+            Beranda
+          </Link>
           <span>/</span>
-          <Link to="/berita" style={{ color: '#64748B', textDecoration: 'none' }}>Berita</Link>
+          <Link to="/berita" style={{ color: '#64748B', textDecoration: 'none' }}>
+            Berita
+          </Link>
           <span>/</span>
-          <span style={{ color: '#0046FF', fontWeight: '600' }}>{article.category}</span>
-        </div>
+          <span style={{ color: '#1D4ED8', fontWeight: 600 }}>{article.category}</span>
+        </nav>
 
-        {/* Back Button */}
+        {/* Back Link */}
         <button
+          type="button"
           onClick={() => navigate('/berita')}
           style={{
             display: 'inline-flex',
             alignItems: 'center',
-            gap: '8px',
+            gap: '6px',
             background: '#F1F5F9',
-            border: 'none',
-            borderRadius: '9999px',
-            padding: '8px 16px',
-            fontSize: '13px',
-            fontWeight: '700',
+            border: '1px solid #E2E8F0',
+            borderRadius: '9px',
+            padding: '7px 14px',
+            fontSize: '0.82rem',
+            fontWeight: 700,
             color: '#334155',
             cursor: 'pointer',
-            marginBottom: 'var(--space-5)',
-            transition: 'all 0.2s ease',
-          }}
-          onMouseEnter={(e) => {
-            e.currentTarget.style.background = '#E2E8F0';
-            e.currentTarget.style.color = '#0046FF';
-          }}
-          onMouseLeave={(e) => {
-            e.currentTarget.style.background = '#F1F5F9';
-            e.currentTarget.style.color = '#334155';
+            marginBottom: '18px',
           }}
         >
           <span>←</span>
           <span>Kembali ke Berita</span>
         </button>
 
-        {/* Category Pill */}
-        <div style={{ marginBottom: 'var(--space-3)' }}>
-          <span style={{
-            display: 'inline-block',
-            padding: '4px 14px',
-            background: 'rgba(0, 70, 255, 0.08)',
-            color: '#0046FF',
-            fontSize: '12px',
-            fontWeight: '800',
-            borderRadius: '9999px',
-            border: '1px solid rgba(0, 70, 255, 0.2)',
-            letterSpacing: '0.04em',
-          }}>
+        {/* Category + Major Tag + Pinned */}
+        <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '8px', marginBottom: '12px' }}>
+          <span
+            style={{
+              padding: '4px 11px',
+              background: '#EFF6FF',
+              color: '#1D4ED8',
+              fontSize: '0.76rem',
+              fontWeight: 700,
+              borderRadius: '7px',
+              border: '1px solid #BFDBFE',
+            }}
+          >
             {article.category}
           </span>
+          {article.majorTag && article.majorTag !== 'Umum' && (
+            <span
+              style={{
+                padding: '4px 11px',
+                background: '#F1F5F9',
+                color: '#0F254A',
+                fontSize: '0.76rem',
+                fontWeight: 700,
+                borderRadius: '7px',
+                border: '1px solid #CBD5E1',
+              }}
+            >
+              Jurusan {article.majorTag}
+            </span>
+          )}
+          {article.pinned && (
+            <span
+              style={{
+                padding: '4px 10px',
+                background: '#FFFBEB',
+                color: '#B45309',
+                fontSize: '0.74rem',
+                fontWeight: 700,
+                borderRadius: '7px',
+                border: '1px solid #FDE68A',
+              }}
+            >
+              Berita Utama
+            </span>
+          )}
         </div>
 
-        {/* Article Headline */}
-        <h1 style={{
-          fontSize: 'clamp(1.45rem, 3.6vw, 2.35rem)',
-          fontWeight: '900',
-          lineHeight: 1.24,
-          color: '#0F172A',
-          letterSpacing: '-0.02em',
-          marginBottom: 'var(--space-5)',
-          textAlign: 'left',
-        }}>
+        {/* Headline */}
+        <h1
+          style={{
+            fontSize: 'clamp(1.45rem, 3.6vw, 2.25rem)',
+            fontWeight: 900,
+            lineHeight: 1.25,
+            color: '#0F254A',
+            letterSpacing: '-0.02em',
+            margin: '0 0 16px',
+            textAlign: 'left',
+          }}
+        >
           {article.title}
         </h1>
 
-        {/* Author & Date Metadata with Clean SVG Icons */}
-        <div style={{
-          display: 'flex',
-          alignItems: 'center',
-          gap: '16px',
-          fontSize: '13px',
-          color: '#64748B',
-          paddingBottom: 'var(--space-6)',
-          borderBottom: '1px solid #F1F5F9',
-          marginBottom: 'var(--space-6)',
-          flexWrap: 'wrap',
-        }}>
-          <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontWeight: '600' }}>
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#0046FF" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
-              <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" />
-              <circle cx="12" cy="7" r="4" />
-            </svg>
-            {article.author}
-          </span>
+        {/* Author, Role, Date & 1-Click Share Bar */}
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            flexWrap: 'wrap',
+            gap: '12px',
+            paddingBottom: '18px',
+            borderBottom: '1px solid #E2E8F0',
+            marginBottom: '22px',
+          }}
+        >
+          <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '8px', fontSize: '0.84rem', color: '#475569' }}>
+            <strong style={{ color: '#0F172A' }}>{article.author}</strong>
+            {article.authorRoleLabel && (
+              <span style={{ color: '#64748B' }}>({article.authorRoleLabel})</span>
+            )}
+            <span style={{ color: '#CBD5E1' }}>·</span>
+            <span>{formatDate(article.date)}</span>
+            <span style={{ color: '#CBD5E1' }}>·</span>
+            <span style={{ color: '#64748B' }}>{readMinutes} menit baca</span>
+          </div>
 
-          <span style={{ color: '#CBD5E1' }}>•</span>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+            <a
+              href={buildWhatsappShareUrl(article)}
+              target="_blank"
+              rel="noopener noreferrer"
+              style={{
+                minHeight: '36px',
+                padding: '0 13px',
+                borderRadius: '9px',
+                background: '#0F766E',
+                color: '#FFFFFF',
+                fontSize: '0.8rem',
+                fontWeight: 700,
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '6px',
+                textDecoration: 'none',
+              }}
+            >
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z" />
+              </svg>
+              <span>Bagikan WA</span>
+            </a>
 
-          <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontWeight: '500' }}>
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#64748B" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
-              <rect x="3" y="4" width="18" height="18" rx="2" ry="2" />
-              <line x1="16" y1="2" x2="16" y2="6" />
-              <line x1="8" y1="2" x2="8" y2="6" />
-              <line x1="3" y1="10" x2="21" y2="10" />
-            </svg>
-            {formatDate(article.date)}
-          </span>
-
-          <span style={{ color: '#CBD5E1' }}>•</span>
-
-          <span style={{ color: '#94A3B8' }}>3 Menit Baca</span>
+            <button
+              type="button"
+              onClick={handleCopyLink}
+              style={{
+                minHeight: '36px',
+                padding: '0 12px',
+                borderRadius: '9px',
+                border: '1px solid #CBD5E1',
+                background: copied ? '#EFF6FF' : '#FFFFFF',
+                color: copied ? '#1D4ED8' : '#334155',
+                fontSize: '0.8rem',
+                fontWeight: 600,
+                cursor: 'pointer',
+              }}
+            >
+              {copied ? 'Tautan Tersalin' : 'Salin Tautan'}
+            </button>
+          </div>
         </div>
 
-        {/* Hero Image */}
-        {article.image && (
-          <div style={{
-            width: '100%',
-            maxHeight: '440px',
-            borderRadius: '16px',
-            overflow: 'hidden',
-            marginBottom: 'var(--space-8)',
-            boxShadow: '0 12px 30px -10px rgba(0, 0, 0, 0.12)',
-            background: '#0B132B',
-          }}>
-            <img
-              src={article.image}
-              alt={article.title}
+        {/* Cover Photo */}
+        {coverPhoto && (
+          <figure style={{ margin: '0 0 24px' }}>
+            <div
+              onClick={() => setLightboxPhoto(coverPhoto)}
               style={{
                 width: '100%',
-                height: '100%',
-                maxHeight: '440px',
-                objectFit: 'cover',
-                display: 'block',
+                maxHeight: '460px',
+                borderRadius: '14px',
+                overflow: 'hidden',
+                background: '#0F254A',
+                cursor: 'zoom-in',
+                border: '1px solid #E2E8F0',
               }}
-            />
-          </div>
+            >
+              <img
+                src={coverPhoto.url}
+                alt={coverPhoto.caption || article.title}
+                style={{
+                  width: '100%',
+                  height: '100%',
+                  maxHeight: '460px',
+                  objectFit: 'cover',
+                  display: 'block',
+                }}
+              />
+            </div>
+            {coverPhoto.caption && (
+              <figcaption style={{ fontSize: '0.8rem', color: '#64748B', marginTop: '8px' }}>
+                {coverPhoto.caption}
+              </figcaption>
+            )}
+          </figure>
         )}
 
-        {/* Lead Excerpt */}
+        {/* Lead Summary */}
         {article.excerpt && (
-          <div style={{
-            fontSize: '1.1rem',
-            lineHeight: 1.7,
-            color: '#334155',
-            fontWeight: '600',
-            padding: 'var(--space-4) var(--space-5)',
-            background: '#F8FAFC',
-            borderRadius: '12px',
-            borderLeft: '4px solid #0046FF',
-            marginBottom: 'var(--space-6)',
-          }}>
+          <div
+            style={{
+              fontSize: '1.02rem',
+              lineHeight: 1.7,
+              color: '#1E293B',
+              fontWeight: 600,
+              padding: '14px 18px',
+              background: '#F8FAFC',
+              borderRadius: '10px',
+              borderLeft: '4px solid #1D4ED8',
+              marginBottom: '22px',
+            }}
+          >
             {article.excerpt}
           </div>
         )}
 
-        {/* Article Body Content */}
-        <div style={{
-          fontSize: '1rem',
-          lineHeight: 1.85,
-          color: '#334155',
-        }}>
-          {article.content.split('\n').map((paragraph, i) => (
-            <p key={i} style={{ marginBottom: 'var(--space-5)' }}>
+        {/* Article Body */}
+        <div style={{ fontSize: '1rem', lineHeight: 1.85, color: '#334155' }}>
+          {paragraphs.map((paragraph, i) => (
+            <p key={i} style={{ margin: '0 0 18px' }}>
               {paragraph}
             </p>
           ))}
         </div>
 
-        {/* Post Footer & School Info Banner */}
-        <div style={{
-          marginTop: 'var(--space-10)',
-          paddingTop: 'var(--space-6)',
-          borderTop: '1px solid #E2E8F0',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          flexWrap: 'wrap',
-          gap: 'var(--space-4)',
-        }}>
-          <div>
-            <div style={{ fontSize: '13px', fontWeight: '700', color: '#0F172A' }}>
-              SMK Muhammadiyah 04 Bangsri
+        {/* Additional Gallery Photos (2nd & 3rd photos) */}
+        {extraPhotos.length > 0 && (
+          <section style={{ marginTop: '28px', paddingTop: '22px', borderTop: '1px solid #E2E8F0' }}>
+            <h2 style={{ margin: '0 0 12px', fontSize: '1rem', fontWeight: 800, color: '#0F254A' }}>
+              Dokumentasi Kegiatan Lainnya
+            </h2>
+            <div
+              style={{
+                display: 'grid',
+                gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 250px), 1fr))',
+                gap: '14px',
+              }}
+            >
+              {extraPhotos.map((photo, idx) => (
+                <figure key={idx} style={{ margin: 0 }}>
+                  <div
+                    onClick={() => setLightboxPhoto(photo)}
+                    style={{
+                      borderRadius: '12px',
+                      overflow: 'hidden',
+                      border: '1px solid #E2E8F0',
+                      cursor: 'zoom-in',
+                      background: '#F1F5F9',
+                    }}
+                  >
+                    <img
+                      src={photo.url}
+                      alt={photo.caption || `${article.title} — Foto ${idx + 2}`}
+                      style={{
+                        width: '100%',
+                        height: '220px',
+                        objectFit: 'cover',
+                        display: 'block',
+                      }}
+                    />
+                  </div>
+                  {photo.caption && (
+                    <figcaption style={{ fontSize: '0.78rem', color: '#64748B', marginTop: '6px' }}>
+                      {photo.caption}
+                    </figcaption>
+                  )}
+                </figure>
+              ))}
             </div>
-            <div style={{ fontSize: '12px', color: '#64748B' }}>
-              Pusat Keunggulan • Wedelan, Bangsri, Kabupaten Jepara
+          </section>
+        )}
+
+        {/* Footer Attribution & Share Again */}
+        <div
+          style={{
+            marginTop: '32px',
+            paddingTop: '20px',
+            borderTop: '1px solid #E2E8F0',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            flexWrap: 'wrap',
+            gap: '14px',
+          }}
+        >
+          <div>
+            <div style={{ fontSize: '0.88rem', fontWeight: 700, color: '#0F254A' }}>
+              {SCHOOL_INFO.name}
+            </div>
+            <div style={{ fontSize: '0.78rem', color: '#64748B' }}>
+              {SCHOOL_INFO.address}
             </div>
           </div>
 
-          <button
-            onClick={() => navigate('/berita')}
+          <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+            <a
+              href={buildWhatsappShareUrl(article)}
+              target="_blank"
+              rel="noopener noreferrer"
+              style={{
+                minHeight: '40px',
+                padding: '0 16px',
+                borderRadius: '9px',
+                background: '#F0FDFA',
+                border: '1px solid #99F6E4',
+                color: '#0F766E',
+                fontWeight: 700,
+                fontSize: '0.84rem',
+                display: 'inline-flex',
+                alignItems: 'center',
+                textDecoration: 'none',
+              }}
+            >
+              Bagikan ke WhatsApp
+            </a>
+            <button
+              type="button"
+              onClick={() => navigate('/berita')}
+              style={{
+                minHeight: '40px',
+                padding: '0 18px',
+                borderRadius: '9px',
+                background: '#1D4ED8',
+                color: '#FFFFFF',
+                fontWeight: 700,
+                fontSize: '0.84rem',
+                border: 'none',
+                cursor: 'pointer',
+              }}
+            >
+              Berita Lainnya →
+            </button>
+          </div>
+        </div>
+      </article>
+
+      {/* Related Public Articles */}
+      {relatedNews.length > 0 && (
+        <section style={{ maxWidth: '840px', margin: '32px auto 0' }}>
+          <h2 style={{ margin: '0 0 14px', fontSize: '1.1rem', fontWeight: 800, color: '#0F254A' }}>
+            Berita & Kegiatan Terkait
+          </h2>
+          <div
             style={{
-              padding: '10px 20px',
-              borderRadius: '9999px',
-              background: '#0046FF',
-              color: '#FFFFFF',
-              fontWeight: '700',
-              fontSize: '13px',
-              border: 'none',
-              cursor: 'pointer',
-              boxShadow: '0 4px 14px rgba(0, 70, 255, 0.3)',
+              display: 'grid',
+              gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 240px), 1fr))',
+              gap: '14px',
             }}
           >
-            Lihat Berita Lainnya →
-          </button>
-        </div>
+            {relatedNews.map((rel) => (
+              <article
+                key={rel.id}
+                onClick={() => navigate(`/berita/${rel.id}`)}
+                style={{
+                  background: '#FFFFFF',
+                  border: '1px solid #E2E8F0',
+                  borderRadius: '14px',
+                  overflow: 'hidden',
+                  cursor: 'pointer',
+                  display: 'flex',
+                  flexDirection: 'column',
+                }}
+              >
+                <div style={{ height: '135px', background: '#0F254A', overflow: 'hidden' }}>
+                  <img
+                    src={rel.image || '/images/gedung_sekolah.jpg'}
+                    alt={rel.title}
+                    style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
+                  />
+                </div>
+                <div style={{ padding: '14px', flex: 1, display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                  <div style={{ fontSize: '0.72rem', fontWeight: 700, color: '#1D4ED8' }}>
+                    {rel.category}
+                    {rel.majorTag && rel.majorTag !== 'Umum' ? ` · ${rel.majorTag}` : ''}
+                  </div>
+                  <h3
+                    style={{
+                      margin: 0,
+                      fontSize: '0.92rem',
+                      fontWeight: 700,
+                      color: '#0F172A',
+                      lineHeight: 1.38,
+                      display: '-webkit-box',
+                      WebkitLineClamp: 2,
+                      WebkitBoxOrient: 'vertical',
+                      overflow: 'hidden',
+                    }}
+                  >
+                    {rel.title}
+                  </h3>
+                  <div style={{ fontSize: '0.74rem', color: '#64748B', marginTop: 'auto', paddingTop: '6px' }}>
+                    {formatDate(rel.date)}
+                  </div>
+                </div>
+              </article>
+            ))}
+          </div>
+        </section>
+      )}
 
-      </article>
+      {/* Lightweight Photo Lightbox Modal */}
+      {lightboxPhoto && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          onClick={() => setLightboxPhoto(null)}
+          style={{
+            position: 'fixed',
+            inset: 0,
+            zIndex: 1100,
+            background: 'rgba(15, 23, 42, 0.85)',
+            display: 'flex',
+            flexDirection: 'column',
+            alignItems: 'center',
+            justifyContent: 'center',
+            padding: '20px',
+          }}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            style={{ maxWidth: '920px', width: '100%', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '12px' }}
+          >
+            <img
+              src={lightboxPhoto.url}
+              alt={lightboxPhoto.caption || article.title}
+              style={{
+                maxWidth: '100%',
+                maxHeight: '78vh',
+                borderRadius: '12px',
+                objectFit: 'contain',
+                background: '#0F172A',
+              }}
+            />
+            {lightboxPhoto.caption && (
+              <p style={{ margin: 0, color: '#E2E8F0', fontSize: '0.88rem', textAlign: 'center' }}>
+                {lightboxPhoto.caption}
+              </p>
+            )}
+            <button
+              type="button"
+              onClick={() => setLightboxPhoto(null)}
+              style={{
+                minHeight: '38px',
+                padding: '0 18px',
+                borderRadius: '8px',
+                border: '1px solid rgba(255,255,255,0.28)',
+                background: 'rgba(255,255,255,0.12)',
+                color: '#FFFFFF',
+                fontSize: '0.84rem',
+                fontWeight: 600,
+                cursor: 'pointer',
+              }}
+            >
+              Tutup Foto
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

@@ -69,6 +69,21 @@ const ALL_FEATURES = [
     path: '/app/sikap',
     roles: ['guru', 'admin', 'kepsek'],
   },
+  {
+    key: 'kirim-berita',
+    label: 'Kirim Berita',
+    desc: 'Bagikan kegiatan',
+    path: '/app/berita-kegiatan?tab=tulis',
+    roles: ['guru', 'staff', 'kepsek', 'admin'],
+    capability: 'canSubmitPublicNews',
+  },
+  {
+    key: 'info-internal',
+    label: 'Info Internal',
+    desc: 'Rapat & edaran',
+    path: '/app/berita-kegiatan?tab=internal',
+    roles: ['guru', 'staff', 'kepsek', 'admin'],
+  },
 ];
 
 function FeatureIcon({ id }) {
@@ -82,6 +97,8 @@ function FeatureIcon({ id }) {
       {id === 'sikap' && <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/>}
       {id === 'absen-piket' && <><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><rect x="8" y="2" width="8" height="4" rx="1" ry="1"/><line x1="9" y1="12" x2="15" y2="12"/><line x1="9" y1="16" x2="15" y2="16"/></>}
       {id === 'wali-kelas' && <><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></>}
+      {id === 'kirim-berita' && <><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></>}
+      {id === 'info-internal' && <><path d="M4 22h16a2 2 0 0 0 2-2V4a2 2 0 0 0-2-2H8a2 2 0 0 0-2 2v16a2 2 0 0 1-2 2Zm0 0a2 2 0 0 1-2-2v-9c0-1.1.9-2 2-2h2"/><path d="M10 6h8"/><path d="M10 10h8"/><path d="M10 14h4"/></>}
     </svg>
   );
 }
@@ -101,9 +118,9 @@ export default function FeatureGrid() {
     <section>
       <h2
         style={{
-          fontSize: '14px',
-          fontWeight: 600,
-          color: '#334155',
+          fontSize: '14.5px',
+          fontWeight: 700,
+          color: '#0F254A',
           margin: '0 0 10px 2px',
         }}
       >

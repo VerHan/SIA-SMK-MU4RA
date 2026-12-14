@@ -52,7 +52,14 @@ const REMEMBER_TOKEN_TTL_SECONDS = 60 * 60 * 24 * 30; // 30 days (PWA persistent
 
 const VALID_ROLES = new Set(['admin', 'guru', 'staff', 'kepsek', 'wali_murid']);
 
-export const FUNCTIONAL_ROLES = ['kepsek', 'guru_piket', 'wali_kelas', 'guru_mapel'];
+export const FUNCTIONAL_ROLES = [
+  'kepsek',
+  'wakasek_kesiswaan',
+  'wakasek_kurikulum',
+  'guru_piket',
+  'wali_kelas',
+  'guru_mapel',
+];
 const VALID_FUNCTIONAL_ROLES = new Set(FUNCTIONAL_ROLES);
 
 export function normalizeRole(role) {
@@ -305,10 +312,14 @@ export function buildUserCapabilities(user, homeroomClasses = [], teachingAssign
   const effectiveRoles = resolveFunctionalRoles(user, safeHomeroom, safeAssignments);
 
   const hasKepsekRole = isKepsekPrimary || effectiveRoles.includes('kepsek');
+  const hasWakasekKesiswaanRole = effectiveRoles.includes('wakasek_kesiswaan');
+  const hasWakasekKurikulumRole = effectiveRoles.includes('wakasek_kurikulum');
+  const hasWakasekRole = hasWakasekKesiswaanRole || hasWakasekKurikulumRole;
   const hasPiketRole = effectiveRoles.includes('guru_piket') || (role === 'guru' && Boolean(user?.isPiket) && !Array.isArray(user?.roles));
   const hasWaliRole = effectiveRoles.includes('wali_kelas');
   const hasMapelRole = effectiveRoles.includes('guru_mapel');
   const hasHomeroom = safeHomeroom.length > 0;
+  const isSchoolEducator = isAdmin || isStaff || isKepsekPrimary || role === 'guru';
 
   return {
     canAccessAdmin: isAdmin,
@@ -318,9 +329,14 @@ export function buildUserCapabilities(user, homeroomClasses = [], teachingAssign
     canTeachSubjects: isAdmin || hasMapelRole,
     canInputMapel: isAdmin || hasMapelRole,
     canInputGrades: isAdmin || hasMapelRole,
-    canMonitorSchool: isAdmin || isStaff || hasKepsekRole,
+    canMonitorSchool: isAdmin || isStaff || hasKepsekRole || hasWakasekRole,
     canMonitorHomeroom: isAdmin || isStaff || hasKepsekRole || (hasWaliRole && hasHomeroom),
     canMonitorOwnChild: isGuardian && Boolean(user?.studentId),
+    canSubmitPublicNews: isSchoolEducator,
+    canPublishInternalNews: isAdmin || isStaff || hasKepsekRole || hasWakasekRole,
+    canModeratePortalNews: isAdmin || isStaff,
+    isWakasekKesiswaan: hasWakasekKesiswaanRole,
+    isWakasekKurikulum: hasWakasekKurikulumRole,
   };
 }
 

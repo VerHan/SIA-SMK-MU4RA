@@ -1251,40 +1251,42 @@ export default function HomePage() {
             gap: '1.25rem',
           }}>
             {news.map((item, idx) => (
-              <ScrollReveal key={item.id} animation="slide-up" delay={idx * 140} duration={1350}>
-                <div
+              <ScrollReveal key={item.id} animation="slide-up" delay={idx * 120} duration={1100}>
+                <article
                   onClick={() => navigate(`/berita/${item.id}`)}
                   style={{
                     height: '100%',
                     display: 'flex',
                     flexDirection: 'column',
-                    borderRadius: '20px',
+                    borderRadius: '16px',
                     cursor: 'pointer',
-                    border: '1px solid rgba(255, 255, 255, 0.1)',
-                    boxShadow: '0 10px 30px -10px rgba(0, 0, 0, 0.5)',
+                    border: '1px solid #E2E8F0',
+                    boxShadow: '0 4px 16px -6px rgba(15, 37, 74, 0.08)',
                     overflow: 'hidden',
                     background: '#FFFFFF',
-                    transition: 'all 0.35s cubic-bezier(0.16, 1, 0.3, 1)',
+                    transition: 'transform 0.25s ease, border-color 0.2s ease, box-shadow 0.25s ease',
                   }}
                   onMouseEnter={(e) => {
-                    e.currentTarget.style.transform = 'translateY(-6px)';
-                    e.currentTarget.style.boxShadow = '0 20px 35px -8px rgba(0, 70, 255, 0.25)';
+                    e.currentTarget.style.transform = 'translateY(-4px)';
+                    e.currentTarget.style.borderColor = '#1D4ED8';
+                    e.currentTarget.style.boxShadow = '0 16px 28px -10px rgba(29, 78, 216, 0.16)';
                     const img = e.currentTarget.querySelector('.home-news-img');
-                    if (img) img.style.transform = 'scale(1.06)';
+                    if (img) img.style.transform = 'scale(1.04)';
                   }}
                   onMouseLeave={(e) => {
                     e.currentTarget.style.transform = 'translateY(0)';
-                    e.currentTarget.style.boxShadow = '0 10px 30px -10px rgba(0, 0, 0, 0.5)';
+                    e.currentTarget.style.borderColor = '#E2E8F0';
+                    e.currentTarget.style.boxShadow = '0 4px 16px -6px rgba(15, 37, 74, 0.08)';
                     const img = e.currentTarget.querySelector('.home-news-img');
                     if (img) img.style.transform = 'scale(1.0)';
                   }}
                 >
-                  {/* Image Container with category pill badge */}
+                  {/* Clean Full-Bleed Photo */}
                   <div style={{
                     height: '195px',
                     position: 'relative',
                     overflow: 'hidden',
-                    background: '#0B132B',
+                    background: '#0F254A',
                   }}>
                     <img
                       className="home-news-img"
@@ -1294,61 +1296,56 @@ export default function HomePage() {
                         width: '100%',
                         height: '100%',
                         objectFit: 'cover',
-                        transition: 'transform 0.5s cubic-bezier(0.16, 1, 0.3, 1)',
+                        display: 'block',
+                        transition: 'transform 0.45s cubic-bezier(0.16, 1, 0.3, 1)',
                       }}
                     />
-                    <div style={{
-                      position: 'absolute',
-                      top: '12px',
-                      left: '12px',
-                      padding: '4px 12px',
-                      background: 'rgba(15, 23, 42, 0.82)',
-                      backdropFilter: 'blur(8px)',
-                      color: '#60A5FA',
-                      fontSize: '11px',
-                      fontWeight: '700',
-                      borderRadius: '9999px',
-                      border: '1px solid rgba(255, 255, 255, 0.2)',
-                      letterSpacing: '0.04em',
-                    }}>
-                      {item.category}
-                    </div>
                   </div>
 
                   {/* Body Content */}
                   <div style={{
-                    padding: 'var(--space-5)',
+                    padding: '18px 20px',
                     display: 'flex',
                     flexDirection: 'column',
                     flex: 1,
                     justifyContent: 'space-between',
+                    gap: '12px',
                   }}>
                     <div>
-                      {/* Meta: Clean Calendar Icon + Date */}
+                      {/* Clean Metadata Line: Category + Major Tag + Pinned */}
                       <div style={{
                         display: 'flex',
+                        flexWrap: 'wrap',
                         alignItems: 'center',
                         gap: '6px',
-                        fontSize: '12px',
-                        color: '#64748B',
-                        marginBottom: 'var(--space-2)',
-                        fontWeight: '600',
+                        fontSize: '0.75rem',
+                        marginBottom: '8px',
                       }}>
-                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#0046FF" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
-                          <rect x="3" y="4" width="18" height="18" rx="2" ry="2" />
-                          <line x1="16" y1="2" x2="16" y2="6" />
-                          <line x1="8" y1="2" x2="8" y2="6" />
-                          <line x1="3" y1="10" x2="21" y2="10" />
-                        </svg>
-                        <span>{formatDate(item.date)}</span>
+                        <span style={{ fontWeight: 700, color: '#1D4ED8' }}>
+                          {item.category}
+                        </span>
+                        {item.majorTag && item.majorTag !== 'Umum' && (
+                          <span style={{
+                            fontWeight: 700,
+                            color: '#0F254A',
+                            background: '#F1F5F9',
+                            padding: '1px 7px',
+                            borderRadius: '5px',
+                          }}>
+                            {item.majorTag}
+                          </span>
+                        )}
+                        {item.pinned && (
+                          <span style={{ fontWeight: 700, color: '#B45309' }}>· Utama</span>
+                        )}
                       </div>
 
                       {/* Title */}
                       <h3 style={{
-                        fontSize: '1.05rem',
-                        fontWeight: '800',
-                        marginBottom: 'var(--space-2)',
-                        lineHeight: 1.45,
+                        fontSize: '1.02rem',
+                        fontWeight: 800,
+                        margin: '0 0 8px',
+                        lineHeight: 1.4,
                         color: '#0F172A',
                         display: '-webkit-box',
                         WebkitLineClamp: 2,
@@ -1360,7 +1357,7 @@ export default function HomePage() {
 
                       {/* Excerpt */}
                       <p style={{
-                        fontSize: 'var(--font-size-sm)',
+                        fontSize: '0.86rem',
                         color: '#64748B',
                         lineHeight: 1.6,
                         margin: 0,
@@ -1373,23 +1370,25 @@ export default function HomePage() {
                       </p>
                     </div>
 
-                    {/* Footer link */}
+                    {/* Footer: Date + Read link */}
                     <div style={{
-                      marginTop: 'var(--space-4)',
-                      paddingTop: 'var(--space-3)',
+                      paddingTop: '12px',
                       borderTop: '1px solid #F1F5F9',
                       display: 'flex',
                       alignItems: 'center',
                       justifyContent: 'space-between',
-                      fontSize: '13px',
-                      color: '#0046FF',
-                      fontWeight: '700',
+                      gap: '8px',
+                      fontSize: '0.78rem',
                     }}>
-                      <span>Baca Selengkapnya</span>
-                      <span style={{ transition: 'transform 0.2s ease' }}>→</span>
+                      <span style={{ color: '#64748B', fontWeight: 500 }}>
+                        {formatDate(item.date)}
+                      </span>
+                      <span style={{ color: '#1D4ED8', fontWeight: 700 }}>
+                        Baca Selengkapnya →
+                      </span>
                     </div>
                   </div>
-                </div>
+                </article>
               </ScrollReveal>
             ))}
           </div>

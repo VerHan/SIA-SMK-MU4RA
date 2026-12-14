@@ -52,9 +52,11 @@ export const ROLE_LABELS = {
   [USER_ROLES.WALI_MURID]: 'Wali Murid',
 };
 
-/* --- 4 Role Fungsional Inti Akun Guru (Multi-Role) --- */
+/* --- Role Fungsional Inti Akun Guru (Multi-Role) --- */
 export const FUNCTIONAL_ROLES = {
   KEPSEK: 'kepsek',
+  WAKASEK_KESISWAAN: 'wakasek_kesiswaan',
+  WAKASEK_KURIKULUM: 'wakasek_kurikulum',
   GURU_PIKET: 'guru_piket',
   WALI_KELAS: 'wali_kelas',
   GURU_MAPEL: 'guru_mapel',
@@ -68,7 +70,25 @@ export const FUNCTIONAL_ROLE_META = {
     color: '#D97706',
     bg: '#FFFBEB',
     border: '#FDE68A',
-    description: 'Memantau kelas secara live (guru, mapel, jam pelajaran, dan status absen) di Desktop & Mobile.',
+    description: 'Memantau kelas secara live (guru, mapel, jam pelajaran, dan status absen) serta mengirim info internal.',
+  },
+  [FUNCTIONAL_ROLES.WAKASEK_KESISWAAN]: {
+    key: FUNCTIONAL_ROLES.WAKASEK_KESISWAAN,
+    label: 'Wakasek / Kesiswaan',
+    shortLabel: 'Kesiswaan',
+    color: '#0F766E',
+    bg: '#F0FDFA',
+    border: '#99F6E4',
+    description: 'Membuat berita kegiatan sekolah (Publik) serta menerbitkan pengumuman & edaran Internal di Client SIA.',
+  },
+  [FUNCTIONAL_ROLES.WAKASEK_KURIKULUM]: {
+    key: FUNCTIONAL_ROLES.WAKASEK_KURIKULUM,
+    label: 'Wakasek / Kurikulum',
+    shortLabel: 'Kurikulum',
+    color: '#1D4ED8',
+    bg: '#EFF6FF',
+    border: '#BFDBFE',
+    description: 'Membuat berita akademik (Publik) serta menerbitkan info jadwal, evaluasi, dan rapat Internal di Client SIA.',
   },
   [FUNCTIONAL_ROLES.GURU_PIKET]: {
     key: FUNCTIONAL_ROLES.GURU_PIKET,
@@ -95,12 +115,14 @@ export const FUNCTIONAL_ROLE_META = {
     color: '#4F46E5',
     bg: '#EEF2FF',
     border: '#C7D2FE',
-    description: 'Menginput absensi mapel dan nilai siswa sesuai pasangan Mata Pelajaran + Kelas yang ditugaskan.',
+    description: 'Menginput absensi mapel, nilai siswa, dan membagikan dokumentasi kegiatan pembelajaran ke Antrean Berita.',
   },
 };
 
 export const FUNCTIONAL_ROLE_LIST = [
   FUNCTIONAL_ROLE_META[FUNCTIONAL_ROLES.KEPSEK],
+  FUNCTIONAL_ROLE_META[FUNCTIONAL_ROLES.WAKASEK_KESISWAAN],
+  FUNCTIONAL_ROLE_META[FUNCTIONAL_ROLES.WAKASEK_KURIKULUM],
   FUNCTIONAL_ROLE_META[FUNCTIONAL_ROLES.GURU_PIKET],
   FUNCTIONAL_ROLE_META[FUNCTIONAL_ROLES.WALI_KELAS],
   FUNCTIONAL_ROLE_META[FUNCTIONAL_ROLES.GURU_MAPEL],
@@ -353,4 +375,135 @@ export const JURUSAN_LIST = [
     highlights: ['Desain Grafis & Digital Branding', 'Fotografi & Videografi Studio', 'Motion Graphic & Animasi 2D/3D', 'Desain Konten Media Sosial & UI/UX']
   }
 ];
+
+/* --- Taksonomi Paten Berita Publik & Info Internal SIA --- */
+export const EDITORIAL_PUBLIC_CATEGORIES = [
+  'Pembelajaran & Praktik',
+  'Prestasi',
+  'Kesiswaan & Ekskul',
+  'Industri & Karier',
+  'Keislaman & Karakter',
+  'Pengumuman & Agenda',
+];
+
+export const EDITORIAL_TEACHER_CATEGORIES = [
+  'Pembelajaran & Praktik',
+  'Prestasi',
+  'Kesiswaan & Ekskul',
+  'Industri & Karier',
+  'Keislaman & Karakter',
+];
+
+export const EDITORIAL_INTERNAL_CATEGORIES = [
+  'Rapat & Kedinasan',
+  'Kurikulum & Evaluasi',
+  'Kesiswaan Internal',
+];
+
+export const EDITORIAL_MAJOR_TAGS = ['Umum', 'TKR', 'TSM', 'TITL', 'DKV'];
+
+export const EDITORIAL_VISIBILITY_META = {
+  publik: {
+    key: 'publik',
+    label: 'Publik (Web Profil)',
+    shortLabel: 'Publik',
+    description: 'Tampil di Website Profil Sekolah untuk masyarakat dan orang tua (melalui tinjauan Admin Profil).',
+    color: '#1D4ED8',
+    bg: '#EFF6FF',
+    border: '#BFDBFE',
+  },
+  internal: {
+    key: 'internal',
+    label: 'Internal (Khusus SIA)',
+    shortLabel: 'Internal SIA',
+    description: 'Hanya tampil di papan info dalam aplikasi SIA (tidak pernah tampil di Website Profil publik).',
+    color: '#0F766E',
+    bg: '#F0FDFA',
+    border: '#99F6E4',
+  },
+  keduanya: {
+    key: 'keduanya',
+    label: 'Publik & Internal',
+    shortLabel: 'Publik + SIA',
+    description: 'Tampil di papan info SIA sekaligus masuk antrean tayang untuk Website Profil publik.',
+    color: '#6D28D9',
+    bg: '#F5F3FF',
+    border: '#DDD6FE',
+  },
+};
+
+export const EDITORIAL_AUDIENCE_OPTIONS = [
+  { value: 'semua', label: 'Semua Warga Sekolah (Guru, Staff & Wali/Siswa)' },
+  { value: 'guru_staff', label: 'Khusus Guru & Staff' },
+  { value: 'guru_siswa', label: 'Guru & Siswa / Wali Murid' },
+];
+
+export const EDITORIAL_STATUS_META = {
+  draft: {
+    key: 'draft',
+    label: 'Draf',
+    color: '#475569',
+    bg: '#F1F5F9',
+    border: '#CBD5E1',
+  },
+  menunggu_review: {
+    key: 'menunggu_review',
+    label: 'Menunggu Review',
+    color: '#B45309',
+    bg: '#FFFBEB',
+    border: '#FDE68A',
+  },
+  revisi: {
+    key: 'revisi',
+    label: 'Perlu Revisi',
+    color: '#B91C1C',
+    bg: '#FEF2F2',
+    border: '#FECACA',
+  },
+  tayang: {
+    key: 'tayang',
+    label: 'Sudah Tayang',
+    color: '#047857',
+    bg: '#ECFDF5',
+    border: '#A7F3D0',
+  },
+  arsip: {
+    key: 'arsip',
+    label: 'Diarsipkan',
+    color: '#64748B',
+    bg: '#F8FAFC',
+    border: '#E2E8F0',
+  },
+};
+
+export const EDITORIAL_STARTER_TEMPLATES = [
+  {
+    id: 'praktik',
+    label: 'Template Praktik Pelajaran',
+    visibility: 'publik',
+    category: 'Pembelajaran & Praktik',
+    titlePlaceholder: 'Praktik [Nama Materi] Siswa Kelas [Kelas] pada Mapel [Mapel]',
+    content:
+      'Hari ini siswa kelas [tulis kelas] melaksanakan kegiatan pembelajaran praktik [tulis materi/topik] di [bengkel/lab/kelas].\n\nDalam sesi ini, para siswa berlatih secara langsung mulai dari tahap persiapan, proses praktik, hingga pengecekan hasil bersama guru pengampu.\n\nMelalui praktik langsung ini, siswa diharapkan semakin terampil, percaya diri, dan siap menerapkan ilmunya di dunia kerja maupun kehidupan sehari-hari.',
+  },
+  {
+    id: 'kegiatan',
+    label: 'Template Lomba / Kegiatan Siswa',
+    visibility: 'publik',
+    category: 'Kesiswaan & Ekskul',
+    titlePlaceholder: 'Semangat Siswa SMK MU4RA dalam Kegiatan [Nama Kegiatan]',
+    content:
+      'SMK Muhammadiyah 04 Bangsri melaksanakan kegiatan [nama kegiatan] yang diikuti oleh [peserta/kelas/ekskul] dengan penuh antusias.\n\nKegiatan ini bertujuan melatih kekompakan, kepemimpinan, serta karakter positif siswa di luar jam pelajaran reguler.\n\nTerima kasih kepada seluruh pembina, guru, dan siswa yang telah berpartisipasi aktif menyukseskan kegiatan hari ini.',
+  },
+  {
+    id: 'rapat_internal',
+    label: 'Template Info Rapat / Edaran Internal',
+    visibility: 'internal',
+    category: 'Rapat & Kedinasan',
+    titlePlaceholder: 'Undangan Rapat [Topik Rapat] — [Hari, Tanggal]',
+    content:
+      'Diberitahukan kepada Bapak/Ibu Guru dan Staff SMK Muhammadiyah 04 Bangsri bahwa akan dilaksanakan agenda [nama rapat/kegiatan]:\n\nHari / Tanggal : [tulis hari & tanggal]\nWaktu : [misal 13.00 WIB - selesai]\nTempat : [Ruang Guru / Aula]\nAgenda : [tulis pokok bahasan]\n\nMohon kehadiran Bapak/Ibu tepat waktu. Terima kasih atas perhatian dan kerja samanya.',
+  },
+];
+
 

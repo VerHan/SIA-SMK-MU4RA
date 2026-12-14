@@ -65,6 +65,17 @@ import {
   validatePpdbSubmission,
   verifyPpdbPacketToken,
 } from './modules/ppdbService.js';
+import {
+  applyEditorialReviewAction,
+  computeEditorialCounts,
+  decodeEditorialRecord,
+  getEditorialCapabilities,
+  isVisibleToInternalUser,
+  isVisibleToPublic,
+  sortEditorialList,
+  toPublicArticleView,
+  validateAndPrepareEditorialPayload,
+} from './modules/editorialService.js';
 import { MOCK_TIME_SLOTS, MOCK_NEWS } from '../src/services/mockData.js';
 
 const VALID_NON_EMPTY_ATTENDANCE = new Set(['hadir', 'izin', 'sakit', 'alpha']);
@@ -2132,91 +2143,244 @@ export function createExtraPrismaRoutes(
   });
 
   // ==========================================
-  // 9. BERITA PUBLIK & ADMIN CRUD
+  // 9. BERITA PUBLIK, INFO INTERNAL SIA & ANTREAN REDAKSI PORTAL
   // ==========================================
+  const loadDecodedBeritaPrisma = async () => {
+    try {
+      const list = await prisma.berita.findMany({ orderBy: { date: 'desc' } });
+      if (list.length === 0) {
+        return MOCK_NEWS.map((n) => decodeEditorialRecord({ ...n, isPublished: true })).filter(Boolean);
+      }
+      return list.map((b) => decodeEditorialRecord(b)).filter(Boolean);
+    } catch {
+      return MOCK_NEWS.map((n) => decodeEditorialRecord({ ...n, isPublished: true })).filter(Boolean);
+    }
+  };
+
   router.get('/berita', async (req, res) => {
     try {
-      let list = await prisma.berita.findMany({ orderBy: { date: 'desc' } });
-      if (list.length === 0) {
-        return res.json(MOCK_NEWS);
+      const decoded = await loadDecodedBeritaPrisma();
+      const wantsAll = req.query.all === '1' || req.query.all === 'true';
+      const caps = getEditorialCapabilities(req.authUser);
+
+      if (wantsAll && caps.canModeratePortalNews) {
+        return res.json(sortEditorialList(decoded));
       }
-      res.json(list.map(b => ({
-        ...b,
-        date: b.date.toISOString().split('T')[0],
-      })));
+
+      const publicList = sortEditorialList(decoded.filter((item) => isVisibleToPublic(item))).map(
+        (item) => toPublicArticleView(item)
+      );
+      res.json(publicList);
     } catch {
-      res.json(MOCK_NEWS);
+      const fallback = MOCK_NEWS.map((n) => toPublicArticleView(decodeEditorialRecord({ ...n, isPublished: true })));
+      res.json(fallback);
+    }
+  });
+
+  // Papan Info Internal Khusus SIA (tidak pernah terekspos ke publik)
+  router.get('/berita/internal', requireAuth, async (req, res) => {
+    try {
+      const decoded = await loadDecodedBeritaPrisma();
+      const caps = getEditorialCapabilities(req.authUser);
+      const includeExpired =
+        (req.query.includeExpired === '1' || req.query.includeExpired === 'true') &&
+        caps.canPublishInternalNews;
+      const internalItems = sortEditorialList(
+        decoded.filter((item) => isVisibleToInternalUser(item, req.authUser, { includeExpired }))
+      );
+      res.json({ success: true, data: internalItems });
+    } catch (err) {
+      res.status(500).json({ success: false, error: err.message });
+    }
+  });
+
+  // Riwayat Tulisan Saya (Guru Mapel / Wakasek / Kepsek / Staff / Admin)
+  router.get('/berita/mine', requireRole('admin', 'staff', 'kepsek', 'guru'), async (req, res) => {
+    try {
+      const decoded = await loadDecodedBeritaPrisma();
+      const mine = sortEditorialList(
+        decoded.filter((item) => item.authorUserId && item.authorUserId === req.authUser.id)
+      );
+      res.json({ success: true, data: mine });
+    } catch (err) {
+      res.status(500).json({ success: false, error: err.message });
+    }
+  });
+
+  // Antrean Redaksi Portal Control Unit (Admin Profil / Staff)
+  router.get('/berita/queue', requireRole('admin', 'staff'), async (req, res) => {
+    try {
+      const decoded = sortEditorialList(await loadDecodedBeritaPrisma());
+      const counts = computeEditorialCounts(decoded);
+      const statusFilter = String(req.query.status || 'all').trim().toLowerCase();
+      const visibilityFilter = String(req.query.visibility || 'all').trim().toLowerCase();
+      const filtered = decoded.filter((item) => {
+        const matchStatus = statusFilter === 'all' || item.status === statusFilter;
+        const matchVis = visibilityFilter === 'all' || item.visibility === visibilityFilter;
+        return matchStatus && matchVis;
+      });
+      res.json({ success: true, data: filtered, counts });
+    } catch (err) {
+      res.status(500).json({ success: false, error: err.message });
     }
   });
 
   router.get('/berita/:id', async (req, res) => {
     try {
-      const item = await prisma.berita.findUnique({ where: { id: req.params.id } });
-      if (item) {
-        return res.json({ ...item, date: item.date.toISOString().split('T')[0] });
+      let decoded = null;
+      try {
+        const item = await prisma.berita.findUnique({ where: { id: req.params.id } });
+        if (item) decoded = decodeEditorialRecord(item);
+      } catch {
+        // fall back to static seed if table not yet migrated
       }
-    } catch {
-      // fall back to static seed if table not yet migrated
+      if (!decoded) {
+        const fallback = MOCK_NEWS.find((n) => n.id === req.params.id);
+        if (fallback) decoded = decodeEditorialRecord({ ...fallback, isPublished: true });
+      }
+      if (!decoded) return res.status(404).json({ error: 'Berita tidak ditemukan' });
+
+      const caps = getEditorialCapabilities(req.authUser);
+      if (isVisibleToPublic(decoded)) {
+        return res.json(caps.canModeratePortalNews ? decoded : toPublicArticleView(decoded));
+      }
+      if (req.authUser) {
+        const isAuthor = decoded.authorUserId && decoded.authorUserId === req.authUser.id;
+        if (caps.canModeratePortalNews || isAuthor || isVisibleToInternalUser(decoded, req.authUser)) {
+          return res.json(decoded);
+        }
+      }
+      return res.status(404).json({ error: 'Berita tidak ditemukan' });
+    } catch (err) {
+      res.status(500).json({ error: err.message });
     }
-    const fallback = MOCK_NEWS.find(n => n.id === req.params.id);
-    if (!fallback) return res.status(404).json({ error: 'Berita tidak ditemukan' });
-    res.json(fallback);
   });
 
-  router.post('/berita', requireRole('admin', 'staff'), async (req, res) => {
+  router.post('/berita', requireRole('admin', 'staff', 'kepsek', 'guru'), async (req, res) => {
     try {
-      const { title, excerpt, content, category, author, date, image, isPublished } = req.body || {};
-      if (!title || !content) return res.status(400).json({ success: false, error: 'Judul dan isi berita wajib diisi.' });
+      const prepared = validateAndPrepareEditorialPayload(req.body || {}, req.authUser);
+      if (!prepared.valid) {
+        return res.status(prepared.statusCode || 400).json({ success: false, error: prepared.error });
+      }
+      const { dbFields, status, visibility } = prepared;
       const created = await prisma.berita.create({
         data: {
-          title: String(title).trim(),
-          excerpt: String(excerpt || content.slice(0, 150)).trim(),
-          content: String(content).trim(),
-          category: category || 'Pengumuman',
-          author: author || req.authUser?.name || 'Admin',
-          date: new Date(`${date || new Date().toISOString().split('T')[0]}T00:00:00.000Z`),
-          image: sanitizeSafeUrl(image),
-          isPublished: isPublished !== false,
+          title: dbFields.title,
+          excerpt: dbFields.excerpt,
+          content: dbFields.content,
+          category: dbFields.category,
+          author: dbFields.author,
+          date: new Date(`${dbFields.date}T00:00:00.000Z`),
+          image: dbFields.image,
+          isPublished: dbFields.isPublished,
         },
       });
-      res.json({
-        success: true,
-        data: { ...created, date: created.date.toISOString().split('T')[0] },
-        message: 'Berita berhasil diterbitkan.',
+      const decoded = decodeEditorialRecord(created);
+      await logAudit(req, {
+        action: 'EDITORIAL_CREATE',
+        target: `${decoded.title} (${visibility}/${status})`,
+        detail: { id: decoded.id, visibility, status, category: decoded.category, majorTag: decoded.majorTag },
       });
+      const msg =
+        status === 'draft'
+          ? 'Draf artikel berhasil disimpan.'
+          : status === 'menunggu_review'
+            ? 'Artikel berhasil dikirim ke Antrean Review Admin Profil.'
+            : visibility === 'internal'
+              ? 'Info internal berhasil diterbitkan di Client SIA.'
+              : 'Berita berhasil diterbitkan.';
+      res.json({ success: true, data: decoded, message: msg });
     } catch (err) {
       res.status(500).json({ success: false, error: err.message });
     }
   });
 
-  router.put('/berita/:id', requireRole('admin', 'staff'), async (req, res) => {
+  router.put('/berita/:id/review', requireRole('admin', 'staff'), async (req, res) => {
     try {
-      const { title, excerpt, content, category, author, date, image, isPublished } = req.body || {};
+      const raw = await prisma.berita.findUnique({ where: { id: req.params.id } });
+      if (!raw) return res.status(404).json({ success: false, error: 'Artikel tidak ditemukan.' });
+      const existing = decodeEditorialRecord(raw);
+      const reviewed = applyEditorialReviewAction(existing, req.body || {}, req.authUser);
+      if (!reviewed.valid) {
+        return res.status(reviewed.statusCode || 400).json({ success: false, error: reviewed.error });
+      }
+      const { dbFields, action } = reviewed;
       const updated = await prisma.berita.update({
         where: { id: req.params.id },
         data: {
-          ...(title ? { title: String(title).trim() } : {}),
-          ...(excerpt !== undefined ? { excerpt: String(excerpt).trim() } : {}),
-          ...(content ? { content: String(content).trim() } : {}),
-          ...(category ? { category } : {}),
-          ...(author ? { author } : {}),
-          ...(date ? { date: new Date(`${date}T00:00:00.000Z`) } : {}),
-          ...(image !== undefined ? { image: sanitizeSafeUrl(image) } : {}),
-          ...(isPublished !== undefined ? { isPublished: Boolean(isPublished) } : {}),
+          title: dbFields.title,
+          excerpt: dbFields.excerpt,
+          content: dbFields.content,
+          category: dbFields.category,
+          image: dbFields.image,
+          isPublished: dbFields.isPublished,
         },
       });
-      res.json({
-        success: true,
-        data: { ...updated, date: updated.date.toISOString().split('T')[0] },
-        message: 'Berita berhasil diperbarui.',
+      const decoded = decodeEditorialRecord(updated);
+      await logAudit(req, {
+        action: `EDITORIAL_${action.toUpperCase()}`,
+        target: decoded.title,
+        detail: { id: decoded.id, status: decoded.status, pinned: decoded.pinned },
       });
+      const actionMsg = {
+        approve: 'Artikel disetujui dan langsung tayang di Website Profil.',
+        revise: 'Artikel dikembalikan ke penulis dengan catatan revisi.',
+        archive: 'Artikel disembunyikan dan dipindahkan ke arsip.',
+        unarchive: 'Artikel dipulihkan dan tayang kembali.',
+        pin: 'Artikel disematkan di urutan paling atas.',
+        unpin: 'Sematan artikel dilepas.',
+      }[action] || 'Status artikel diperbarui.';
+      res.json({ success: true, data: decoded, message: actionMsg });
     } catch (err) {
       res.status(500).json({ success: false, error: err.message });
     }
   });
 
-  router.delete('/berita/:id', requireRole('admin', 'staff'), async (req, res) => {
+  router.put('/berita/:id', requireRole('admin', 'staff', 'kepsek', 'guru'), async (req, res) => {
     try {
+      const raw = await prisma.berita.findUnique({ where: { id: req.params.id } });
+      if (!raw) return res.status(404).json({ success: false, error: 'Berita tidak ditemukan.' });
+      const existing = decodeEditorialRecord(raw);
+      const prepared = validateAndPrepareEditorialPayload(req.body || {}, req.authUser, { existing });
+      if (!prepared.valid) {
+        return res.status(prepared.statusCode || 400).json({ success: false, error: prepared.error });
+      }
+      const { dbFields } = prepared;
+      const updated = await prisma.berita.update({
+        where: { id: req.params.id },
+        data: {
+          title: dbFields.title,
+          excerpt: dbFields.excerpt,
+          content: dbFields.content,
+          category: dbFields.category,
+          author: dbFields.author,
+          date: new Date(`${dbFields.date}T00:00:00.000Z`),
+          image: dbFields.image,
+          isPublished: dbFields.isPublished,
+        },
+      });
+      const decoded = decodeEditorialRecord(updated);
+      res.json({ success: true, data: decoded, message: 'Artikel berhasil diperbarui.' });
+    } catch (err) {
+      res.status(500).json({ success: false, error: err.message });
+    }
+  });
+
+  router.delete('/berita/:id', requireRole('admin', 'staff', 'kepsek', 'guru'), async (req, res) => {
+    try {
+      const raw = await prisma.berita.findUnique({ where: { id: req.params.id } });
+      if (!raw) return res.status(404).json({ success: false, error: 'Berita tidak ditemukan.' });
+      const existing = decodeEditorialRecord(raw);
+      const caps = getEditorialCapabilities(req.authUser);
+      if (!caps.canModeratePortalNews) {
+        const isAuthor = existing.authorUserId && existing.authorUserId === req.authUser.id;
+        if (!isAuthor || (existing.status !== 'draft' && existing.status !== 'revisi')) {
+          return res.status(403).json({
+            success: false,
+            error: 'Anda hanya dapat menghapus draf atau tulisan revisi milik Anda sendiri.',
+          });
+        }
+      }
       await prisma.berita.delete({ where: { id: req.params.id } });
       res.json({ success: true, message: 'Berita berhasil dihapus.' });
     } catch (err) {

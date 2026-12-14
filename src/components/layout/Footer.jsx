@@ -1,11 +1,33 @@
 /* Footer — Tampil di halaman publik */
 
-import { Link } from 'react-router-dom';
+import { useRef } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
 import { SCHOOL_INFO } from '../../config/constants';
 import SmkLogoEmblem from '../shared/SmkLogoEmblem';
 
+const SECRET_TAP_TARGET = 5;
+const SECRET_TAP_WINDOW_MS = 3500;
+
 export default function Footer() {
   const currentYear = new Date().getFullYear();
+  const navigate = useNavigate();
+  const tapStateRef = useRef({ count: 0, firstTapAt: 0 });
+
+  const handleSecretPortalTap = () => {
+    const now = Date.now();
+    const state = tapStateRef.current;
+    if (!state.firstTapAt || now - state.firstTapAt > SECRET_TAP_WINDOW_MS) {
+      tapStateRef.current = { count: 1, firstTapAt: now };
+      return;
+    }
+    const nextCount = state.count + 1;
+    if (nextCount >= SECRET_TAP_TARGET) {
+      tapStateRef.current = { count: 0, firstTapAt: 0 };
+      navigate('/portal-admin/login');
+    } else {
+      tapStateRef.current = { count: nextCount, firstTapAt: state.firstTapAt };
+    }
+  };
 
   return (
     <footer style={{
@@ -98,7 +120,7 @@ export default function Footer() {
         </div>
       </div>
 
-      {/* Copyright */}
+      {/* Copyright (memuat pemicu rahasia 5x klik untuk Portal Control Unit Admin Web Profil) */}
       <div style={{
         borderTop: '1px solid rgba(255,255,255,0.1)',
         marginTop: 'var(--space-8)',
@@ -107,7 +129,12 @@ export default function Footer() {
         fontSize: 'var(--font-size-xs)',
         color: 'rgba(255,255,255,0.5)',
       }}>
-        © {currentYear} {SCHOOL_INFO.name}. Hak Cipta Dilindungi.
+        <span
+          onClick={handleSecretPortalTap}
+          style={{ userSelect: 'none', WebkitUserSelect: 'none', cursor: 'default' }}
+        >
+          © {currentYear} {SCHOOL_INFO.name}. Hak Cipta Dilindungi.
+        </span>
       </div>
     </footer>
   );

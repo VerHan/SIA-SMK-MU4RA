@@ -63,6 +63,10 @@ const BeritaDetailPage = safeLazy(() => import('./pages/public/BeritaDetailPage'
 const PPDBPage = safeLazy(() => import('./pages/public/PPDBPage'));
 const PPDBPacketPage = safeLazy(() => import('./pages/public/PPDBPacketPage'));
 
+/* ── Dedicated Portal Control Unit (Terpisah dari SIA Admin) ── */
+const PortalAdminLoginPage = safeLazy(() => import('./pages/portal/PortalAdminLoginPage'));
+const PortalControlUnitPage = safeLazy(() => import('./pages/portal/PortalControlUnitPage'));
+
 /* ── SIA Admin Pages (Lazy Loading dengan Safe Retry) ── */
 import LoginPage from './pages/public/LoginPage';
 const DashboardPage = safeLazy(() => import('./pages/dashboard/DashboardPage'));
@@ -104,6 +108,7 @@ const MobileGuardianPage = safeLazy(() => import('./pages/mobile/MobileGuardianP
 const MobileAbsenPiketPage = safeLazy(() => import('./pages/mobile/MobileAbsenPiketPage'));
 const MobileWaliKelasPage = safeLazy(() => import('./pages/mobile/MobileWaliKelasPage'));
 const MobileMonitoringKelasPage = safeLazy(() => import('./pages/mobile/MobileMonitoringKelasPage'));
+const MobileBeritaKegiatanPage = safeLazy(() => import('./pages/mobile/MobileBeritaKegiatanPage'));
 
 /**
  * LastRouteTracker — Menyimpan halaman SIA terakhir yang dibuka (preferensi navigasi saja)
@@ -169,6 +174,29 @@ function RootRedirect() {
   if (!isAuthenticated) return <Navigate to="/login" replace />;
 
   return <Navigate to={getResumePathForUser(user)} replace />;
+}
+
+/**
+ * PortalAdminRoute — Guard khusus Portal Control Unit (/portal-admin).
+ * Mengarahkan pengunjung belum login atau role non-portal ke /portal-admin/login
+ * (tidak mencampur alur dengan /login SIA).
+ */
+function PortalAdminRoute({ children }) {
+  const { isAuthenticated, isLoading, user } = useAuth();
+
+  if (isLoading) {
+    return (
+      <div style={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', background: '#0B162C' }}>
+        <LoadingSpinner message="Memverifikasi akses Portal Control Unit..." />
+      </div>
+    );
+  }
+
+  if (!isAuthenticated || !user || !['admin', 'staff'].includes(user.role)) {
+    return <Navigate to="/portal-admin/login" replace />;
+  }
+
+  return children;
 }
 
 function RealtimeSyncBridge() {
@@ -243,8 +271,20 @@ export default function App() {
                   <Route path="/ppdb/berkas" element={<PPDBPacketPage />} />
                 </Route>
 
-                {/* Portal Login Guru & Admin */}
+                {/* Portal Login Guru & Admin SIA */}
                 <Route path="/login" element={<LoginPage />} />
+
+                {/* ── DEDICATED PORTAL CONTROL UNIT (/portal-admin) ── */}
+                <Route path="/portal-admin/login" element={<PortalAdminLoginPage />} />
+                <Route
+                  path="/portal-admin"
+                  element={
+                    <PortalAdminRoute>
+                      <PortalControlUnitPage />
+                    </PortalAdminRoute>
+                  }
+                />
+                <Route path="/portal-admin/*" element={<Navigate to="/portal-admin" replace />} />
 
 
                 {/* ── MOBILE CLIENT ROUTES (/app/*) — Khusus Guru, Staff, Kepsek & Wali Murid (Admin diarahkan ke /dashboard) ── */}
@@ -271,6 +311,7 @@ export default function App() {
                   <Route path="/app/jadwal" element={<RoleGuard allowedRoles={['admin', 'guru', 'staff', 'kepsek']} fallback={<Navigate to="/app/monitoring-anak" replace />}><MobileJadwalPage /></RoleGuard>} />
                   <Route path="/app/nilai" element={<RoleGuard requiredCapability={['canTeachSubjects', 'canSuperviseClasses']}><MobileNilaiPage /></RoleGuard>} />
                   <Route path="/app/sikap" element={<RoleGuard allowedRoles={['admin', 'guru', 'kepsek']}><MobileSikapPage /></RoleGuard>} />
+                  <Route path="/app/berita-kegiatan" element={<RoleGuard allowedRoles={['admin', 'guru', 'staff', 'kepsek']} fallback={<Navigate to="/app/monitoring-anak" replace />}><MobileBeritaKegiatanPage /></RoleGuard>} />
                   <Route path="/app/notif" element={<MobileNotifPage />} />
                   <Route path="/app/profil" element={<MobileProfilPage />} />
                   <Route path="/app/settings" element={<MobileSettingsPage />} />

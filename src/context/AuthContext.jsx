@@ -167,9 +167,13 @@ export function AuthProvider({ children }) {
   }, [user, functionalRoles]);
 
   const hasKepsekRole = user?.role === 'kepsek' || functionalRoles.includes('kepsek');
+  const hasWakasekKesiswaanRole = functionalRoles.includes('wakasek_kesiswaan');
+  const hasWakasekKurikulumRole = functionalRoles.includes('wakasek_kurikulum');
+  const hasWakasekRole = hasWakasekKesiswaanRole || hasWakasekKurikulumRole;
   const hasPiketRole = functionalRoles.includes('guru_piket') || (user?.role === 'guru' && Boolean(user?.isPiket));
   const hasWaliRole = functionalRoles.includes('wali_kelas');
   const hasMapelRole = functionalRoles.includes('guru_mapel') || (user?.role === 'guru' && functionalRoles.length === 0);
+  const isSchoolEducator = user?.role === 'admin' || user?.role === 'staff' || user?.role === 'kepsek' || user?.role === 'guru';
 
   const capabilities = user?.capabilities || {
     canAccessAdmin: user?.role === 'admin',
@@ -179,9 +183,14 @@ export function AuthProvider({ children }) {
     canTeachSubjects: user?.role === 'admin' || hasMapelRole,
     canInputMapel: user?.role === 'admin' || hasMapelRole,
     canInputGrades: user?.role === 'admin' || hasMapelRole,
-    canMonitorSchool: user?.role === 'admin' || user?.role === 'staff' || hasKepsekRole,
+    canMonitorSchool: user?.role === 'admin' || user?.role === 'staff' || hasKepsekRole || hasWakasekRole,
     canMonitorHomeroom: user?.role === 'admin' || user?.role === 'staff' || hasKepsekRole || (hasWaliRole && homeroomClasses.length > 0),
     canMonitorOwnChild: user?.role === 'wali_murid' && Boolean(user?.studentId),
+    canSubmitPublicNews: isSchoolEducator,
+    canPublishInternalNews: user?.role === 'admin' || user?.role === 'staff' || hasKepsekRole || hasWakasekRole,
+    canModeratePortalNews: user?.role === 'admin' || user?.role === 'staff',
+    isWakasekKesiswaan: hasWakasekKesiswaanRole,
+    isWakasekKurikulum: hasWakasekKurikulumRole,
   };
 
   const hasCapability = useCallback((required) => {

@@ -1416,6 +1416,58 @@ export async function deleteNews(id) {
   }
 }
 
+export async function getInternalNews(options = {}) {
+  try {
+    const qs = options.includeExpired ? '?includeExpired=1' : '';
+    const res = await apiFetch(`/api/berita/internal${qs}`);
+    if (res.ok && Array.isArray(res.data?.data)) return res.data.data;
+  } catch (e) {
+    console.error('Failed to get internal news:', e);
+  }
+  return [];
+}
+
+export async function getMyNewsSubmissions() {
+  try {
+    const res = await apiFetch('/api/berita/mine');
+    if (res.ok && Array.isArray(res.data?.data)) return res.data.data;
+  } catch (e) {
+    console.error('Failed to get my news submissions:', e);
+  }
+  return [];
+}
+
+export async function getEditorialQueue(filters = {}) {
+  try {
+    const params = new URLSearchParams();
+    if (filters.status && filters.status !== 'all') params.set('status', filters.status);
+    if (filters.visibility && filters.visibility !== 'all') params.set('visibility', filters.visibility);
+    const qs = params.toString();
+    const res = await apiFetch(`/api/berita/queue${qs ? `?${qs}` : ''}`);
+    if (res.ok && res.data?.success) {
+      return {
+        items: Array.isArray(res.data.data) ? res.data.data : [],
+        counts: res.data.counts || {},
+      };
+    }
+  } catch (e) {
+    console.error('Failed to get editorial queue:', e);
+  }
+  return { items: [], counts: {} };
+}
+
+export async function reviewNewsArticle(id, payload) {
+  try {
+    const res = await apiFetch(`/api/berita/${encodeURIComponent(id)}/review`, {
+      method: 'PUT',
+      body: payload,
+    });
+    return formatMutationResponse(res, 'Gagal memproses moderasi artikel.');
+  } catch {
+    return { success: false, error: 'Gagal menghubungi server.' };
+  }
+}
+
 /* ============================================================
    PENDAFTARAN TERPADU (PPDB ONLINE & OFFLINE) + VERIFIKASI ADMIN
    ============================================================ */
