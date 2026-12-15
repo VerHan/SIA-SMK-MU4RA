@@ -26,10 +26,42 @@ export const MAJOR_FULL_NAMES = {
   DKV: 'Desain Komunikasi Visual',
 };
 
+export const VALID_PPDB_WAVE_STATUSES = new Set(['dibuka', 'segera', 'ditutup']);
+
 export const DEFAULT_PPDB_CONFIG = {
   ppdbOpen: true,
   ppdbYear: '2026/2027',
   ppdbContactWhatsapp: '081225040404',
+  ppdbAnnouncementTitle: 'Pengumuman & Jadwal Resmi SPMB / PPDB',
+  ppdbAnnouncementBody:
+    'Pendaftaran Peserta Didik Baru SMK Muhammadiyah 04 Bangsri dapat dilakukan secara online melalui laman ini maupun langsung di Sekretariat Sekolah. Pendaftaran formulir gratis. Harap mencermati jadwal gelombang dan menyiapkan kelengkapan berkas verifikasi/daftar ulang sebelum mengisi formulir.',
+  ppdbServiceHours:
+    'Senin – Sabtu, 07.30 – 14.00 WIB • Sekretariat SPMB SMK Muhammadiyah 04 Bangsri',
+  ppdbVerificationNote:
+    'Bukti pendaftaran bisa dicetak sendiri (mandiri) dari file PDF, atau cukup datang langsung ke Sekretariat SMK Muhammadiyah 04 Bangsri untuk dicetakkan secara offline oleh Panitia (gratis). Tidak perlu takut jika ada berkas yang belum lengkap, Panitia siap membantu.',
+  ppdbWaves: [
+    {
+      id: 'wave-1',
+      name: 'Gelombang 1 (Inden)',
+      dateRange: '1 Januari – 31 Maret 2026',
+      note: 'Prioritas pemilihan jurusan dan potongan biaya daftar ulang.',
+      status: 'dibuka',
+    },
+    {
+      id: 'wave-2',
+      name: 'Gelombang 2 (Reguler)',
+      dateRange: '1 April – 30 Juni 2026',
+      note: 'Pendaftaran jalur reguler, prestasi akademik/non-akademik, dan kemitraan.',
+      status: 'segera',
+    },
+    {
+      id: 'wave-3',
+      name: 'Gelombang 3 (Khusus)',
+      dateRange: '1 – 15 Juli 2026',
+      note: 'Dibuka menyesuaikan ketersediaan kuota masing-masing jurusan.',
+      status: 'segera',
+    },
+  ],
   ppdbClosedMessage:
     'Pendaftaran Peserta Didik Baru (PPDB) sementara sedang ditutup oleh Panitia. Silakan hubungi sekretariat sekolah untuk informasi gelombang berikutnya.',
   ppdbAcceptanceNote:
@@ -390,6 +422,62 @@ export function sanitizePpdbConfig(input = {}, baseConfig = DEFAULT_PPDB_CONFIG)
     input.ppdbContactWhatsapp !== undefined ? input.ppdbContactWhatsapp : base.ppdbContactWhatsapp
   ) || DEFAULT_PPDB_CONFIG.ppdbContactWhatsapp;
 
+  const ppdbAnnouncementTitle = String(
+    input.ppdbAnnouncementTitle !== undefined
+      ? input.ppdbAnnouncementTitle
+      : base.ppdbAnnouncementTitle || DEFAULT_PPDB_CONFIG.ppdbAnnouncementTitle
+  )
+    .trim()
+    .slice(0, 160) || DEFAULT_PPDB_CONFIG.ppdbAnnouncementTitle;
+
+  const ppdbAnnouncementBody = String(
+    input.ppdbAnnouncementBody !== undefined
+      ? input.ppdbAnnouncementBody
+      : base.ppdbAnnouncementBody || DEFAULT_PPDB_CONFIG.ppdbAnnouncementBody
+  )
+    .trim()
+    .slice(0, 1200);
+
+  const ppdbServiceHours = String(
+    input.ppdbServiceHours !== undefined
+      ? input.ppdbServiceHours
+      : base.ppdbServiceHours || DEFAULT_PPDB_CONFIG.ppdbServiceHours
+  )
+    .trim()
+    .slice(0, 220);
+
+  const ppdbVerificationNote = String(
+    input.ppdbVerificationNote !== undefined
+      ? input.ppdbVerificationNote
+      : base.ppdbVerificationNote || DEFAULT_PPDB_CONFIG.ppdbVerificationNote
+  )
+    .trim()
+    .slice(0, 500);
+
+  const rawWaves = Array.isArray(input.ppdbWaves)
+    ? input.ppdbWaves
+    : Array.isArray(base.ppdbWaves)
+      ? base.ppdbWaves
+      : DEFAULT_PPDB_CONFIG.ppdbWaves;
+
+  const ppdbWaves = rawWaves
+    .slice(0, 6)
+    .map((wave, idx) => {
+      const name = String(wave?.name || '').trim().slice(0, 80);
+      const dateRange = String(wave?.dateRange || '').trim().slice(0, 100);
+      const note = String(wave?.note || '').trim().slice(0, 200);
+      const rawStatus = String(wave?.status || 'segera').trim().toLowerCase();
+      const status = VALID_PPDB_WAVE_STATUSES.has(rawStatus) ? rawStatus : 'segera';
+      return {
+        id: String(wave?.id || `wave-${idx + 1}`).slice(0, 40),
+        name,
+        dateRange,
+        note,
+        status,
+      };
+    })
+    .filter((wave) => wave.name.length > 0 && wave.dateRange.length > 0);
+
   const ppdbClosedMessage = String(
     input.ppdbClosedMessage !== undefined ? input.ppdbClosedMessage : base.ppdbClosedMessage || DEFAULT_PPDB_CONFIG.ppdbClosedMessage
   )
@@ -460,6 +548,11 @@ export function sanitizePpdbConfig(input = {}, baseConfig = DEFAULT_PPDB_CONFIG)
     ppdbOpen,
     ppdbYear,
     ppdbContactWhatsapp,
+    ppdbAnnouncementTitle,
+    ppdbAnnouncementBody,
+    ppdbServiceHours,
+    ppdbVerificationNote,
+    ppdbWaves: ppdbWaves.length > 0 ? ppdbWaves : DEFAULT_PPDB_CONFIG.ppdbWaves,
     ppdbClosedMessage,
     ppdbAcceptanceNote,
     ppdbRequirements: ppdbRequirements.length > 0 ? ppdbRequirements : DEFAULT_PPDB_CONFIG.ppdbRequirements,

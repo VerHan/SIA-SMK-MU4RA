@@ -1,6 +1,6 @@
 /* ============================================================
-   PpdbFeeSettingsPanel.jsx — Pengaturan PPDB & Rincian Biaya
-   Per Jurusan (TKR, TSM, TITL, DKV) untuk Admin Sekolah.
+   PpdbFeeSettingsPanel.jsx — Pengaturan PPDB, Pengumuman Publik,
+   Jadwal Gelombang, Berkas Daftar Ulang & Rincian Biaya Per Jurusan.
    Single-elevation minimalist UI, zero emojis.
    ============================================================ */
 
@@ -12,6 +12,11 @@ import Card from '../ui/Card';
 import Button from '../ui/Button';
 
 const MAJOR_CODES = ['TKR', 'TSM', 'TITL', 'DKV'];
+const WAVE_STATUS_OPTIONS = [
+  { value: 'dibuka', label: 'Sedang Dibuka' },
+  { value: 'segera', label: 'Akan Datang' },
+  { value: 'ditutup', label: 'Ditutup' },
+];
 
 const inputStyle = {
   width: '100%',
@@ -31,12 +36,24 @@ const labelStyle = {
   marginBottom: '5px',
 };
 
+const sectionHeadingStyle = {
+  fontSize: '0.82rem',
+  fontWeight: 700,
+  textTransform: 'uppercase',
+  letterSpacing: '0.05em',
+  color: '#1D4ED8',
+  margin: '20px 0 12px',
+  paddingTop: '16px',
+  borderTop: '1px solid #E2E8F0',
+};
+
 export default function PpdbFeeSettingsPanel({ onToast }) {
   const queryClient = useQueryClient();
   const [activeMajor, setActiveMajor] = useState('TKR');
   const [saving, setSaving] = useState(false);
   const [draft, setDraft] = useState(null);
   const [newRequirement, setNewRequirement] = useState('');
+  const [localFeedback, setLocalFeedback] = useState(null);
 
   const { data: ppdbConfig, isLoading } = useQuery({
     queryKey: ['ppdb-admin-config'],
@@ -50,6 +67,19 @@ export default function PpdbFeeSettingsPanel({ onToast }) {
       ppdbOpen: Boolean(cfg.ppdbOpen),
       ppdbYear: cfg.ppdbYear || '2026/2027',
       ppdbContactWhatsapp: cfg.ppdbContactWhatsapp || '',
+      ppdbAnnouncementTitle: cfg.ppdbAnnouncementTitle || 'Pengumuman & Jadwal Resmi SPMB / PPDB',
+      ppdbAnnouncementBody: cfg.ppdbAnnouncementBody || '',
+      ppdbServiceHours: cfg.ppdbServiceHours || '',
+      ppdbVerificationNote: cfg.ppdbVerificationNote || '',
+      ppdbWaves: Array.isArray(cfg.ppdbWaves)
+        ? cfg.ppdbWaves.map((w, idx) => ({
+            id: w.id || `wave-${idx + 1}`,
+            name: w.name || '',
+            dateRange: w.dateRange || '',
+            note: w.note || '',
+            status: w.status || 'segera',
+          }))
+        : [],
       ppdbClosedMessage: cfg.ppdbClosedMessage || '',
       ppdbAcceptanceNote: cfg.ppdbAcceptanceNote || '',
       ppdbRequirements: Array.isArray(cfg.ppdbRequirements)
@@ -63,7 +93,7 @@ export default function PpdbFeeSettingsPanel({ onToast }) {
     return (
       <Card>
         <div style={{ padding: '2rem', textAlign: 'center', color: 'var(--color-text-secondary)', fontSize: '0.9rem' }}>
-          Memuat konfigurasi PPDB dan rincian pembiayaan...
+          Memuat konfigurasi PPDB, jadwal gelombang, dan rincian pembiayaan...
         </div>
       </Card>
     );
@@ -121,6 +151,38 @@ export default function PpdbFeeSettingsPanel({ onToast }) {
     updateMajorField('items', nextItems);
   };
 
+  const updateWave = (idx, field, value) => {
+    setDraft((prev) => {
+      const nextWaves = [...(prev.ppdbWaves || [])];
+      nextWaves[idx] = { ...nextWaves[idx], [field]: value };
+      return { ...prev, ppdbWaves: nextWaves };
+    });
+  };
+
+  const addWave = () => {
+    if ((draft.ppdbWaves || []).length >= 6) return;
+    setDraft((prev) => ({
+      ...prev,
+      ppdbWaves: [
+        ...(prev.ppdbWaves || []),
+        {
+          id: `wave-${Date.now()}`,
+          name: `Gelombang ${(prev.ppdbWaves || []).length + 1}`,
+          dateRange: '',
+          note: '',
+          status: 'segera',
+        },
+      ],
+    }));
+  };
+
+  const removeWave = (idx) => {
+    setDraft((prev) => ({
+      ...prev,
+      ppdbWaves: (prev.ppdbWaves || []).filter((_, i) => i !== idx),
+    }));
+  };
+
   const addRequirement = () => {
     const cleaned = newRequirement.trim();
     if (!cleaned) return;
@@ -140,26 +202,49 @@ export default function PpdbFeeSettingsPanel({ onToast }) {
 
   const handleSave = async () => {
     setSaving(true);
+    setLocalFeedback(null);
     const res = await savePPDBConfig(draft);
     setSaving(false);
 
     if (res?.success) {
       queryClient.invalidateQueries({ queryKey: ['ppdb-admin-config'] });
-      onToast?.({
-        type: 'success',
-        message: res.message || 'Pengaturan PPDB & rincian biaya jurusan berhasil disimpan.',
-      });
+      queryClient.invalidateQueries({ queryKey: ['ppdb-public-config'] });
+      const msg = res.message || 'Pengaturan PPDB, pengumuman, jadwal gelombang & biaya jurusan berhasil disimpan.';
+      if (onToast) {
+        onToast({ type: 'success', message: msg });
+      } else {
+        setLocalFeedback({ type: 'success', message: msg });
+      }
     } else {
-      onToast?.({
-        type: 'error',
-        message: res?.error || 'Gagal menyimpan pengaturan PPDB.',
-      });
+      const errMsg = res?.error || 'Gagal menyimpan pengaturan PPDB.';
+      if (onToast) {
+        onToast({ type: 'error', message: errMsg });
+      } else {
+        setLocalFeedback({ type: 'error', message: errMsg });
+      }
     }
   };
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-6)' }}>
-      {/* Bagian 1: Status Buka/Tutup & Info Umum PPDB */}
+      {localFeedback && (
+        <div
+          role="status"
+          style={{
+            padding: '12px 16px',
+            borderRadius: '10px',
+            border: localFeedback.type === 'success' ? '1px solid #A7F3D0' : '1px solid #FECACA',
+            background: localFeedback.type === 'success' ? '#ECFDF5' : '#FEF2F2',
+            color: localFeedback.type === 'success' ? '#065F46' : '#991B1B',
+            fontSize: '0.88rem',
+            fontWeight: 600,
+          }}
+        >
+          {localFeedback.message}
+        </div>
+      )}
+
+      {/* Bagian 1: Pengumuman Publik, Jadwal Gelombang & Syarat Berkas */}
       <Card>
         <div
           style={{
@@ -175,10 +260,10 @@ export default function PpdbFeeSettingsPanel({ onToast }) {
         >
           <div>
             <h2 style={{ fontSize: 'var(--font-size-lg)', fontWeight: 700, margin: '0 0 4px' }}>
-              Status Pendaftaran & Informasi Dokumen PPDB
+              Pengumuman PPDB, Jadwal Gelombang & Berkas Persyaratan
             </h2>
             <p style={{ margin: 0, fontSize: 'var(--font-size-sm)', color: 'var(--color-text-secondary)' }}>
-              Atur buka/tutup formulir publik, teks surat penerimaan, dan syarat daftar ulang yang otomatis tercetak pada berkas PDF siswa.
+              Semua teks, tahun ajaran, tanggal gelombang, dan daftar berkas tampil langsung di halaman PPDB publik sebelum calon siswa mengisi formulir.
             </p>
           </div>
 
@@ -200,9 +285,10 @@ export default function PpdbFeeSettingsPanel({ onToast }) {
           </button>
         </div>
 
+        {/* Info Umum Tahun Ajaran & Kontak */}
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '16px', marginBottom: '16px' }}>
           <div>
-            <label style={labelStyle}>Tahun Ajaran PPDB</label>
+            <label style={labelStyle}>Tahun Ajaran SPMB / PPDB</label>
             <input
               type="text"
               value={draft.ppdbYear}
@@ -223,7 +309,216 @@ export default function PpdbFeeSettingsPanel({ onToast }) {
           </div>
         </div>
 
-        <div style={{ marginBottom: '16px' }}>
+        {/* Teks Pengumuman Sebelum Form */}
+        <div style={sectionHeadingStyle}>1. Pengumuman Sebelum Isi Formulir</div>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
+          <div>
+            <label style={labelStyle}>Judul Pengumuman Utama</label>
+            <input
+              type="text"
+              value={draft.ppdbAnnouncementTitle}
+              onChange={(e) => setDraft((prev) => ({ ...prev, ppdbAnnouncementTitle: e.target.value }))}
+              placeholder="Pengumuman & Jadwal Resmi SPMB / PPDB"
+              style={inputStyle}
+            />
+          </div>
+          <div>
+            <label style={labelStyle}>Isi Pengumuman & Informasi Penting</label>
+            <textarea
+              rows={3}
+              value={draft.ppdbAnnouncementBody}
+              onChange={(e) => setDraft((prev) => ({ ...prev, ppdbAnnouncementBody: e.target.value }))}
+              placeholder="Tuliskan pengantar resmi, ketentuan biaya formulir, dan himbauan untuk calon peserta didik..."
+              style={{ ...inputStyle, resize: 'vertical', lineHeight: 1.55 }}
+            />
+          </div>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(250px, 1fr))', gap: '14px' }}>
+            <div>
+              <label style={labelStyle}>Jam & Lokasi Layanan Sekretariat / Loket</label>
+              <input
+                type="text"
+                value={draft.ppdbServiceHours}
+                onChange={(e) => setDraft((prev) => ({ ...prev, ppdbServiceHours: e.target.value }))}
+                placeholder="Senin – Sabtu, 07.30 – 14.00 WIB • Sekretariat SMK"
+                style={inputStyle}
+              />
+            </div>
+            <div>
+              <label style={labelStyle}>Alur Singkat Verifikasi & Daftar Ulang</label>
+              <input
+                type="text"
+                value={draft.ppdbVerificationNote}
+                onChange={(e) => setDraft((prev) => ({ ...prev, ppdbVerificationNote: e.target.value }))}
+                placeholder="Bawa bukti pendaftaran PDF & berkas fisik ke loket..."
+                style={inputStyle}
+              />
+            </div>
+          </div>
+        </div>
+
+        {/* Jadwal Gelombang Pendaftaran */}
+        <div style={{ ...sectionHeadingStyle, display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px' }}>
+          <span>2. Jadwal Gelombang Pendaftaran (Maks. 6 Gelombang)</span>
+          {(draft.ppdbWaves || []).length < 6 && (
+            <Button type="button" variant="outline" size="xs" onClick={addWave}>
+              + Tambah Gelombang
+            </Button>
+          )}
+        </div>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+          {(draft.ppdbWaves || []).map((wave, idx) => (
+            <div
+              key={wave.id || idx}
+              style={{
+                border: '1px solid #E2E8F0',
+                borderRadius: '10px',
+                padding: '12px',
+                background: '#F8FAFC',
+                display: 'flex',
+                flexDirection: 'column',
+                gap: '10px',
+              }}
+            >
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))', gap: '10px' }}>
+                <div>
+                  <label style={labelStyle}>Nama Gelombang</label>
+                  <input
+                    type="text"
+                    value={wave.name}
+                    onChange={(e) => updateWave(idx, 'name', e.target.value)}
+                    placeholder="Gelombang 1 (Inden)"
+                    style={inputStyle}
+                  />
+                </div>
+                <div>
+                  <label style={labelStyle}>Rentang Tanggal</label>
+                  <input
+                    type="text"
+                    value={wave.dateRange}
+                    onChange={(e) => updateWave(idx, 'dateRange', e.target.value)}
+                    placeholder="1 Januari – 31 Maret 2026"
+                    style={inputStyle}
+                  />
+                </div>
+                <div>
+                  <label style={labelStyle}>Status Gelombang</label>
+                  <select
+                    value={wave.status || 'segera'}
+                    onChange={(e) => updateWave(idx, 'status', e.target.value)}
+                    style={inputStyle}
+                  >
+                    {WAVE_STATUS_OPTIONS.map((opt) => (
+                      <option key={opt.value} value={opt.value}>
+                        {opt.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+              <div style={{ display: 'flex', gap: '10px', alignItems: 'flex-end', flexWrap: 'wrap' }}>
+                <div style={{ flex: 1, minWidth: '220px' }}>
+                  <label style={labelStyle}>Keterangan / Benefit Gelombang</label>
+                  <input
+                    type="text"
+                    value={wave.note || ''}
+                    onChange={(e) => updateWave(idx, 'note', e.target.value)}
+                    placeholder="Contoh: Prioritas jurusan & potongan biaya daftar ulang"
+                    style={inputStyle}
+                  />
+                </div>
+                {(draft.ppdbWaves || []).length > 1 && (
+                  <button
+                    type="button"
+                    onClick={() => removeWave(idx)}
+                    style={{
+                      padding: '9px 12px',
+                      borderRadius: '8px',
+                      border: '1px solid #FECACA',
+                      background: '#FEF2F2',
+                      color: '#B91C1C',
+                      fontSize: '0.8rem',
+                      fontWeight: 600,
+                      cursor: 'pointer',
+                    }}
+                  >
+                    Hapus
+                  </button>
+                )}
+              </div>
+            </div>
+          ))}
+        </div>
+
+        {/* Daftar Syarat Berkas Verifikasi & Daftar Ulang */}
+        <div style={sectionHeadingStyle}>3. Kelengkapan Berkas Verifikasi & Daftar Ulang</div>
+        <p style={{ margin: '0 0 12px', fontSize: '0.8rem', color: '#64748B' }}>
+          Daftar ini otomatis tampil di Pengumuman Sebelum Formulir sekaligus tercetak pada Bukti Pendaftaran PDF siswa.
+        </p>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', marginBottom: '10px' }}>
+          {draft.ppdbRequirements.map((req, idx) => (
+            <div
+              key={idx}
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: '8px',
+              }}
+            >
+              <span style={{ fontSize: '0.82rem', color: '#64748B', width: '22px', fontVariantNumeric: 'tabular-nums' }}>
+                {idx + 1}.
+              </span>
+              <input
+                type="text"
+                value={req}
+                onChange={(e) => {
+                  const next = [...draft.ppdbRequirements];
+                  next[idx] = e.target.value;
+                  setDraft((prev) => ({ ...prev, ppdbRequirements: next }));
+                }}
+                style={{ ...inputStyle, flex: 1 }}
+              />
+              <button
+                type="button"
+                onClick={() => removeRequirement(idx)}
+                style={{
+                  padding: '8px 12px',
+                  borderRadius: '8px',
+                  border: '1px solid #FECACA',
+                  background: '#FEF2F2',
+                  color: '#B91C1C',
+                  fontSize: '0.8rem',
+                  fontWeight: 600,
+                  cursor: 'pointer',
+                }}
+              >
+                Hapus
+              </button>
+            </div>
+          ))}
+        </div>
+
+        <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', marginBottom: '18px' }}>
+          <input
+            type="text"
+            value={newRequirement}
+            onChange={(e) => setNewRequirement(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') {
+                e.preventDefault();
+                addRequirement();
+              }
+            }}
+            placeholder="Tambah berkas baru (contoh: Fotokopi KIP / PKH jika memiliki)"
+            style={{ ...inputStyle, flex: 1, minWidth: '220px' }}
+          />
+          <Button type="button" variant="outline" size="sm" onClick={addRequirement}>
+            + Tambah Berkas
+          </Button>
+        </div>
+
+        {/* Teks Dokumen PDF & Pesan Tutup */}
+        <div style={sectionHeadingStyle}>4. Teks Bukti Pendaftaran PDF & Status Tutup</div>
+        <div style={{ marginBottom: '14px' }}>
           <label style={labelStyle}>Teks Surat Keterangan Penerimaan (muncul di berkas PDF & cetak)</label>
           <textarea
             rows={3}
@@ -234,7 +529,7 @@ export default function PpdbFeeSettingsPanel({ onToast }) {
         </div>
 
         {!draft.ppdbOpen && (
-          <div style={{ marginBottom: '16px' }}>
+          <div style={{ marginBottom: '14px' }}>
             <label style={labelStyle}>Pesan Saat Formulir PPDB Ditutup</label>
             <textarea
               rows={2}
@@ -245,70 +540,10 @@ export default function PpdbFeeSettingsPanel({ onToast }) {
           </div>
         )}
 
-        {/* Daftar Syarat Berkas Daftar Ulang */}
-        <div>
-          <label style={labelStyle}>Daftar Kelengkapan Berkas Daftar Ulang</label>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', marginBottom: '10px' }}>
-            {draft.ppdbRequirements.map((req, idx) => (
-              <div
-                key={idx}
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: '8px',
-                }}
-              >
-                <span style={{ fontSize: '0.82rem', color: '#64748B', width: '22px', fontVariantNumeric: 'tabular-nums' }}>
-                  {idx + 1}.
-                </span>
-                <input
-                  type="text"
-                  value={req}
-                  onChange={(e) => {
-                    const next = [...draft.ppdbRequirements];
-                    next[idx] = e.target.value;
-                    setDraft((prev) => ({ ...prev, ppdbRequirements: next }));
-                  }}
-                  style={{ ...inputStyle, flex: 1 }}
-                />
-                <button
-                  type="button"
-                  onClick={() => removeRequirement(idx)}
-                  style={{
-                    padding: '8px 12px',
-                    borderRadius: '8px',
-                    border: '1px solid #FECACA',
-                    background: '#FEF2F2',
-                    color: '#B91C1C',
-                    fontSize: '0.8rem',
-                    fontWeight: 600,
-                    cursor: 'pointer',
-                  }}
-                >
-                  Hapus
-                </button>
-              </div>
-            ))}
-          </div>
-
-          <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
-            <input
-              type="text"
-              value={newRequirement}
-              onChange={(e) => setNewRequirement(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter') {
-                  e.preventDefault();
-                  addRequirement();
-                }
-              }}
-              placeholder="Tambah syarat baru (contoh: Fotokopi KIP jika ada)"
-              style={{ ...inputStyle, flex: 1, minWidth: '220px' }}
-            />
-            <Button type="button" variant="outline" size="sm" onClick={addRequirement}>
-              + Tambah Syarat
-            </Button>
-          </div>
+        <div style={{ display: 'flex', justifyContent: 'flex-end', paddingTop: '8px' }}>
+          <Button type="button" onClick={handleSave} loading={saving}>
+            Simpan Pengumuman & Jadwal PPDB
+          </Button>
         </div>
       </Card>
 

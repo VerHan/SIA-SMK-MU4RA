@@ -72,20 +72,66 @@ export default function HomePage() {
         <section style={{
           maxWidth: 'var(--max-content-width)',
           margin: '0 auto',
-          padding: 'clamp(3.25rem, 7.5vw, 7rem) clamp(1rem, 4vw, 1.5rem)',
+          padding: 'clamp(3.25rem, 7.5vw, 6.5rem) clamp(1rem, 4vw, 1.5rem)',
         }}>
+          {/* Editorial Header: Judul di KIRI, Deskripsi SMK di KANAN */}
           <div style={{
             display: 'grid',
-            gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 300px), 1fr))',
-            gap: 'clamp(2rem, 5vw, 4.5rem)',
-            alignItems: 'center',
+            gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 320px), 1fr))',
+            gap: 'clamp(1.25rem, 4vw, 3.5rem)',
+            alignItems: 'end',
+            marginBottom: 'clamp(2rem, 4.5vw, 3.25rem)',
+            paddingBottom: 'clamp(1.5rem, 3vw, 2.25rem)',
+            borderBottom: '1px solid #E2E8F0',
           }}>
-            {/* Foto Sekolah (Meluncur dari KIRI) dengan Tampilan Bersih & Elegan */}
+            <ScrollReveal animation="slide-left" duration={1200}>
+              <div>
+                <span className="section-overline">
+                  PROFIL INSTITUSI
+                </span>
+                <h2 style={{
+                  fontSize: 'clamp(1.65rem, 3.6vw, 2.75rem)',
+                  fontWeight: '900',
+                  lineHeight: 1.18,
+                  letterSpacing: '-0.025em',
+                  margin: '0.5rem 0 0',
+                  color: '#0F172A',
+                  textAlign: 'left',
+                }}>
+                  Membangun Kompetensi Nyata Berlandaskan <span style={{ color: '#0046FF' }}>Nilai Luhur</span>.
+                </h2>
+              </div>
+            </ScrollReveal>
+
+            <ScrollReveal animation="slide-right" duration={1200} delay={100}>
+              <p style={{
+                fontSize: 'clamp(0.95rem, 1.6vw, 1.04rem)',
+                lineHeight: 1.78,
+                color: '#475569',
+                margin: 0,
+                paddingLeft: '1.15rem',
+                borderLeft: '3px solid #DBEAFE',
+              }}>
+                <strong style={{ color: '#0F172A' }}>{SCHOOL_INFO.name}</strong> (dikenal sebagai <em>SMK MU4RA</em>) adalah sekolah menengah kejuruan pusat keunggulan di kawasan utara Jepara. Memadukan kurikulum berbasis industri modern dengan penanaman karakter Islami, kami membekali setiap lulusan dengan keterampilan teknis aplikatif siap kerja dan berdaya saing global.
+              </p>
+            </ScrollReveal>
+          </div>
+
+          {/* Konten Bawah Seimbang: Foto Gedung di KIRI, 3 Pilar Keunggulan di KANAN */}
+          <div style={{
+            display: 'grid',
+            gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 320px), 1fr))',
+            gap: 'clamp(1.75rem, 4.5vw, 3.5rem)',
+            alignItems: 'stretch',
+          }}>
+            {/* Foto Sekolah (KIRI) */}
             <ScrollReveal animation="slide-left" duration={1400}>
               <div
                 className="card-interactive"
                 style={{
                   position: 'relative',
+                  height: '100%',
+                  minHeight: '340px',
                   borderRadius: '24px',
                   overflow: 'hidden',
                   boxShadow: '0 25px 50px -12px rgba(15, 23, 42, 0.14)',
@@ -133,9 +179,9 @@ export default function HomePage() {
                   alt="Gedung Kampus SMK Muhammadiyah 04 Bangsri"
                   style={{
                     width: '100%',
-                    height: 'auto',
-                    minHeight: '380px',
-                    maxHeight: '480px',
+                    height: '100%',
+                    minHeight: '340px',
+                    maxHeight: '420px',
                     objectFit: 'cover',
                     display: 'block',
                     transition: 'transform 0.8s cubic-bezier(0.16, 1, 0.3, 1)',
@@ -184,88 +230,66 @@ export default function HomePage() {
               </div>
             </ScrollReveal>
 
-            {/* Ulasan Profil (Meluncur dari KANAN) */}
+            {/* 3 Keunggulan Institusi (KANAN, tinggi sejajar dengan foto) */}
             <ScrollReveal animation="slide-right" duration={1400} delay={120}>
-              <div>
-                <span className="section-overline">
-                  PROFIL INSTITUSI
-                </span>
-
-                <h2 style={{
-                  fontSize: 'clamp(1.5rem, 3.8vw, 2.75rem)',
-                  fontWeight: '900',
-                  lineHeight: 1.2,
-                  letterSpacing: '-0.025em',
-                  margin: '0.5rem 0 1rem',
-                  color: '#0F172A',
-                  textAlign: 'left',
-                }}>
-                  Membangun Kompetensi Nyata Berlandaskan <span style={{ color: '#0046FF' }}>Nilai Luhur</span>.
-                </h2>
-
-                <p style={{
-                  fontSize: '1rem',
-                  lineHeight: 1.75,
-                  color: '#475569',
-                  marginBottom: '1.75rem',
-                }}>
-                  <strong style={{ color: '#0F172A' }}>{SCHOOL_INFO.name}</strong> (dikenal sebagai <em>SMK MU4RA</em>) adalah sekolah menengah kejuruan pusat keunggulan di kawasan utara Jepara. Memadukan kurikulum berbasis industri modern dengan penanaman karakter Islami, kami membekali setiap lulusan dengan keterampilan teknis aplikatif siap kerja dan berdaya saing global.
-                </p>
-
-                {/* 3 Keunggulan — Clean Minimalist SVG Rows */}
-                <div style={{ display: 'grid', gap: '0.85rem', marginBottom: '1.5rem' }}>
-                  {[
-                    {
-                      title: 'Bengkel & Laboratorium Standar Industri',
-                      desc: 'Fasilitas praktik komprehensif untuk mesin mobil, motor injeksi EFI, panel kelistrikan 3 fasa, dan studio komputer DKV modern.',
-                    },
-                    {
-                      title: 'Link & Match Dunia Usaha / Industri (DUDI)',
-                      desc: 'Kemitraan strategis dengan 35+ industri manufaktur ternama, bengkel resmi APM, dan agensi kreatif untuk PKL dan rekrutmen kerja.',
-                    },
-                    {
-                      title: 'Penguatan Mentalitas & Karakter Islami',
-                      desc: 'Pembiasaan ibadah berjamaah, etika profesional, kejujuran kerja, dan jiwa mandiri berwirausaha.',
-                    },
-                  ].map((feat, idx) => (
-                    <div key={idx} style={{
+              <div style={{
+                display: 'flex',
+                flexDirection: 'column',
+                justifyContent: 'space-between',
+                gap: '0.95rem',
+                height: '100%',
+              }}>
+                {[
+                  {
+                    title: 'Bengkel & Laboratorium Standar Industri',
+                    desc: 'Fasilitas praktik komprehensif untuk mesin mobil, motor injeksi EFI, panel kelistrikan 3 fasa, dan studio komputer DKV modern.',
+                  },
+                  {
+                    title: 'Link & Match Dunia Usaha / Industri (DUDI)',
+                    desc: 'Kemitraan strategis dengan 35+ industri manufaktur ternama, bengkel resmi APM, dan agensi kreatif untuk PKL dan rekrutmen kerja.',
+                  },
+                  {
+                    title: 'Penguatan Mentalitas & Karakter Islami',
+                    desc: 'Pembiasaan ibadah berjamaah, etika profesional, kejujuran kerja, dan jiwa mandiri berwirausaha.',
+                  },
+                ].map((feat, idx) => (
+                  <div key={idx} style={{
+                    flex: 1,
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '1rem',
+                    padding: '1.1rem 1.35rem',
+                    background: 'white',
+                    borderRadius: '16px',
+                    border: '1px solid #E2E8F0',
+                    boxShadow: '0 1px 3px rgba(15, 23, 42, 0.04)',
+                    transition: 'all 0.3s ease',
+                  }}>
+                    <div style={{
+                      width: '32px',
+                      height: '32px',
+                      borderRadius: '10px',
+                      background: 'rgba(0, 70, 255, 0.08)',
+                      color: '#0046FF',
                       display: 'flex',
-                      alignItems: 'flex-start',
-                      gap: '1rem',
-                      padding: '1rem 1.25rem',
-                      background: 'white',
-                      borderRadius: '16px',
-                      border: '1px solid #E2E8F0',
-                      boxShadow: '0 1px 3px rgba(15, 23, 42, 0.04)',
-                      transition: 'all 0.3s ease',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      flexShrink: 0,
                     }}>
-                      <div style={{
-                        width: '28px',
-                        height: '28px',
-                        borderRadius: '8px',
-                        background: 'rgba(0, 70, 255, 0.08)',
-                        color: '#0046FF',
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                        flexShrink: 0,
-                        marginTop: '2px',
-                      }}>
-                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                          <polyline points="20 6 9 17 4 12" />
-                        </svg>
+                      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+                        <polyline points="20 6 9 17 4 12" />
+                      </svg>
+                    </div>
+                    <div>
+                      <div style={{ fontWeight: '700', fontSize: '0.95rem', color: '#0F172A', marginBottom: '3px' }}>
+                        {feat.title}
                       </div>
-                      <div>
-                        <div style={{ fontWeight: '700', fontSize: '0.92rem', color: '#0F172A', marginBottom: '2px' }}>
-                          {feat.title}
-                        </div>
-                        <div style={{ fontSize: '0.82rem', color: '#64748B', lineHeight: 1.55 }}>
-                          {feat.desc}
-                        </div>
+                      <div style={{ fontSize: '0.84rem', color: '#64748B', lineHeight: 1.55 }}>
+                        {feat.desc}
                       </div>
                     </div>
-                  ))}
-                </div>
+                  </div>
+                ))}
               </div>
             </ScrollReveal>
           </div>

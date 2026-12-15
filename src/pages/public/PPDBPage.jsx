@@ -120,6 +120,47 @@ function ArrowRightIcon() {
   );
 }
 
+function CalendarIcon() {
+  return (
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <rect x="3" y="4" width="18" height="18" rx="2" ry="2" />
+      <line x1="16" y1="2" x2="16" y2="6" />
+      <line x1="8" y1="2" x2="8" y2="6" />
+      <line x1="3" y1="10" x2="21" y2="10" />
+    </svg>
+  );
+}
+
+function ClockPinIcon() {
+  return (
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <circle cx="12" cy="12" r="10" />
+      <polyline points="12 6 12 12 16 14" />
+    </svg>
+  );
+}
+
+const WAVE_STATUS_BADGE = {
+  dibuka: {
+    label: 'Sedang Dibuka',
+    bg: '#ECFDF5',
+    color: '#065F46',
+    border: '#A7F3D0',
+  },
+  segera: {
+    label: 'Akan Datang',
+    bg: '#EFF6FF',
+    color: '#1E40AF',
+    border: '#BFDBFE',
+  },
+  ditutup: {
+    label: 'Ditutup',
+    bg: '#F1F5F9',
+    color: '#64748B',
+    border: '#CBD5E1',
+  },
+};
+
 function ArrowLeftIcon() {
   return (
     <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -219,6 +260,7 @@ const secondaryBtnStyle = {
 export default function PPDBPage() {
   const [config, setConfig] = useState(null);
   const [loadingConfig, setLoadingConfig] = useState(true);
+  const [showRegistrationForm, setShowRegistrationForm] = useState(false);
   const [currentStep, setCurrentStep] = useState(1);
   const [stepDirection, setStepDirection] = useState('next');
   const [form, setForm] = useState(INITIAL_FORM);
@@ -485,6 +527,7 @@ export default function PPDBPage() {
     setAutoDownloadState('idle');
     setErrorMsg('');
     setCurrentStep(1);
+    setShowRegistrationForm(true);
     setForm(INITIAL_FORM);
     loadConfig();
     window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -602,20 +645,61 @@ export default function PPDBPage() {
               role="note"
               style={{
                 marginTop: '20px',
-                padding: '14px 16px',
-                background: '#FFFBEB',
-                border: '1px solid #FDE68A',
-                borderLeft: '4px solid #D97706',
-                borderRadius: '10px',
+                padding: '16px 18px',
+                background: '#F0F9FF',
+                border: '1px solid #BAE6FD',
+                borderLeft: '4px solid #0284C7',
+                borderRadius: '12px',
                 fontSize: '0.88rem',
-                color: '#78350F',
+                color: '#0C4A6E',
                 lineHeight: 1.6,
               }}
             >
-              <strong style={{ color: '#92400E', display: 'block', marginBottom: '4px' }}>
-                Penting — Simpan Berkas Sebelum Menutup Halaman Ini
+              <strong style={{ color: '#0F254A', display: 'block', marginBottom: '8px', fontSize: '0.94rem' }}>
+                2 Cara Mudah Mendapatkan Bukti Pendaftaran (Jangan Khawatir Jika Belum Punya Printer)
               </strong>
-              Demi menjaga privasi datamu, QR barcode dan halaman berkas ini hanya muncul satu kali setelah mendaftar (QR aktif 30 menit untuk diunduh dari HP lain). Jika lupa menyimpan atau belum sempat mencetak, cukup ingat <strong>Nomor Pendaftaran</strong> atau <strong>Nama Lengkapmu</strong> — Panitia di sekolah bisa mencetakkan salinan resmi kapan saja.
+              <div
+                style={{
+                  display: 'grid',
+                  gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 240px), 1fr))',
+                  gap: '10px',
+                  marginBottom: '10px',
+                }}
+              >
+                <div
+                  style={{
+                    background: '#FFFFFF',
+                    border: '1px solid #E0F2FE',
+                    borderRadius: '10px',
+                    padding: '10px 12px',
+                  }}
+                >
+                  <div style={{ fontWeight: 800, color: '#0F254A', fontSize: '0.84rem', marginBottom: '2px' }}>
+                    1. Cetak Mandiri (Print Sendiri)
+                  </div>
+                  <div style={{ fontSize: '0.82rem', color: '#334155' }}>
+                    Unduh file PDF atau klik Cetak di bawah ini untuk dicetak sendiri di rumah / fotokopian.
+                  </div>
+                </div>
+                <div
+                  style={{
+                    background: '#FFFFFF',
+                    border: '1px solid #E0F2FE',
+                    borderRadius: '10px',
+                    padding: '10px 12px',
+                  }}
+                >
+                  <div style={{ fontWeight: 800, color: '#0F254A', fontSize: '0.84rem', marginBottom: '2px' }}>
+                    2. Datang Langsung ke SMK (Print Offline)
+                  </div>
+                  <div style={{ fontSize: '0.82rem', color: '#334155' }}>
+                    Cukup datang ke Sekretariat SMK dan sebutkan <strong>Nama</strong> atau <strong>Nomor Pendaftaran ({submittedPacket.record.regNumber})</strong> — Panitia akan mencetakkan gratis &amp; membantu kelengkapan berkasmu.
+                  </div>
+                </div>
+              </div>
+              <div style={{ fontSize: '0.8rem', color: '#475569' }}>
+                Catatan privasi: QR barcode pada halaman ini berlaku 30 menit untuk diunduh dari perangkat lain. Jika sudah habis masa berlakunya, datamu tetap aman tersimpan di Panitia Sekolah.
+              </div>
             </div>
 
             <div style={{ marginTop: '20px', display: 'flex', flexWrap: 'wrap', gap: '10px' }}>
@@ -868,8 +952,489 @@ export default function PPDBPage() {
               </a>
             )}
           </div>
+        ) : !showRegistrationForm ? (
+          /* ── PRE-FORM OFFICIAL ANNOUNCEMENT, WAVES & REQUIRED DOCUMENTS ── */
+          <div
+            style={{
+              background: '#FFFFFF',
+              border: '1px solid #CBD5E1',
+              borderRadius: '18px',
+              overflow: 'hidden',
+              boxShadow: '0 8px 28px -12px rgba(15, 37, 74, 0.08)',
+            }}
+          >
+            {/* Header Pengumuman Resmi */}
+            <div
+              style={{
+                background: '#EFF6FF',
+                borderBottom: '1px solid #DBEAFE',
+                borderTop: '4px solid #1D4ED8',
+                padding: 'clamp(1.4rem, 3.5vw, 2.2rem) clamp(1.4rem, 4vw, 2.5rem)',
+              }}
+            >
+              <div style={stepOverlineStyle}>
+                Pengumuman Resmi • SPMB / PPDB {config?.ppdbYear || '2026/2027'}
+              </div>
+              <h2 style={stepHeadingStyle}>
+                {config?.ppdbAnnouncementTitle || 'Pengumuman & Jadwal Resmi SPMB / PPDB'}
+              </h2>
+              {config?.ppdbAnnouncementBody && (
+                <p
+                  style={{
+                    ...stepDescStyle,
+                    whiteSpace: 'pre-line',
+                    color: '#334155',
+                  }}
+                >
+                  {config.ppdbAnnouncementBody}
+                </p>
+              )}
+            </div>
+
+            <div
+              style={{
+                padding: 'clamp(1.5rem, 4vw, 2.5rem)',
+                display: 'flex',
+                flexDirection: 'column',
+                gap: '28px',
+              }}
+            >
+              {/* 1. Jadwal Gelombang Pendaftaran */}
+              <div>
+                <div
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '8px',
+                    marginBottom: '12px',
+                    color: '#0F254A',
+                    fontWeight: 800,
+                    fontSize: '1.02rem',
+                  }}
+                >
+                  <span style={{ color: '#1D4ED8', display: 'inline-flex' }}>
+                    <CalendarIcon />
+                  </span>
+                  <span>Jadwal Gelombang Pendaftaran</span>
+                </div>
+
+                <div
+                  style={{
+                    display: 'grid',
+                    gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 220px), 1fr))',
+                    gap: '12px',
+                  }}
+                >
+                  {(Array.isArray(config?.ppdbWaves) && config.ppdbWaves.length > 0
+                    ? config.ppdbWaves
+                    : [
+                        {
+                          id: 'default-wave-1',
+                          name: 'Gelombang 1 (Inden)',
+                          dateRange: '1 Januari – 31 Maret 2026',
+                          note: 'Prioritas pemilihan jurusan dan potongan biaya daftar ulang.',
+                          status: 'dibuka',
+                        },
+                      ]
+                  ).map((wave, idx) => {
+                    const badge = WAVE_STATUS_BADGE[wave.status] || WAVE_STATUS_BADGE.segera;
+                    const isOpenWave = wave.status === 'dibuka';
+                    return (
+                      <div
+                        key={wave.id || idx}
+                        style={{
+                          border: isOpenWave ? '1.5px solid #1D4ED8' : '1px solid #E2E8F0',
+                          background: isOpenWave ? '#F8FAFF' : '#FFFFFF',
+                          borderRadius: '12px',
+                          padding: '14px 16px',
+                          display: 'flex',
+                          flexDirection: 'column',
+                          gap: '6px',
+                        }}
+                      >
+                        <div
+                          style={{
+                            display: 'flex',
+                            justifyContent: 'space-between',
+                            alignItems: 'flex-start',
+                            gap: '8px',
+                          }}
+                        >
+                          <div style={{ fontWeight: 800, color: '#0F254A', fontSize: '0.94rem' }}>
+                            {wave.name}
+                          </div>
+                          <span
+                            style={{
+                              flexShrink: 0,
+                              padding: '2px 8px',
+                              borderRadius: '6px',
+                              fontSize: '0.7rem',
+                              fontWeight: 700,
+                              background: badge.bg,
+                              color: badge.color,
+                              border: `1px solid ${badge.border}`,
+                            }}
+                          >
+                            {badge.label}
+                          </span>
+                        </div>
+                        <div
+                          style={{
+                            fontSize: '0.88rem',
+                            fontWeight: 700,
+                            color: '#1D4ED8',
+                          }}
+                        >
+                          {wave.dateRange}
+                        </div>
+                        {wave.note && (
+                          <div style={{ fontSize: '0.82rem', color: '#475569', lineHeight: 1.5 }}>
+                            {wave.note}
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* 2. Kelengkapan Berkas Verifikasi & Daftar Ulang */}
+              <div
+                style={{
+                  border: '1px solid #E2E8F0',
+                  borderRadius: '12px',
+                  padding: 'clamp(1rem, 3vw, 1.4rem)',
+                  background: '#F8FAFC',
+                }}
+              >
+                <div
+                  style={{
+                    fontWeight: 800,
+                    color: '#0F254A',
+                    fontSize: '1.02rem',
+                    marginBottom: '4px',
+                  }}
+                >
+                  Berkas yang Diperlukan untuk Verifikasi & Daftar Ulang
+                </div>
+                <p style={{ margin: '0 0 14px', fontSize: '0.84rem', color: '#475569', lineHeight: 1.55 }}>
+                  Formulir online dapat diisi sekarang tanpa upload file. Berkas fisik berikut dibawa saat verifikasi atau daftar ulang ke sekolah:
+                </p>
+
+                <ol
+                  style={{
+                    listStyle: 'none',
+                    margin: 0,
+                    padding: 0,
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: '10px',
+                  }}
+                >
+                  {(config?.ppdbRequirements || []).map((req, idx) => (
+                    <li
+                      key={idx}
+                      style={{
+                        display: 'flex',
+                        alignItems: 'flex-start',
+                        gap: '10px',
+                        fontSize: '0.9rem',
+                        color: '#1E293B',
+                        lineHeight: 1.5,
+                      }}
+                    >
+                      <span
+                        style={{
+                          width: '22px',
+                          height: '22px',
+                          borderRadius: '6px',
+                          background: '#DBEAFE',
+                          color: '#1D4ED8',
+                          fontWeight: 800,
+                          fontSize: '0.76rem',
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          flexShrink: 0,
+                          marginTop: '1px',
+                          fontVariantNumeric: 'tabular-nums',
+                        }}
+                      >
+                        {idx + 1}
+                      </span>
+                      <span>{req}</span>
+                    </li>
+                  ))}
+                </ol>
+
+                {config?.ppdbVerificationNote && (
+                  <div
+                    style={{
+                      marginTop: '14px',
+                      paddingTop: '12px',
+                      borderTop: '1px solid #E2E8F0',
+                      fontSize: '0.84rem',
+                      color: '#334155',
+                      lineHeight: 1.55,
+                    }}
+                  >
+                    <strong style={{ color: '#0F254A' }}>Alur Verifikasi: </strong>
+                    {config.ppdbVerificationNote}
+                  </div>
+                )}
+              </div>
+
+              {/* 3. Dua Pilihan Mudah Bukti Pendaftaran (Agar Siswa Tidak Takut Berkas Kurang) */}
+              <div
+                style={{
+                  border: '1px solid #BFDBFE',
+                  borderRadius: '14px',
+                  padding: 'clamp(1rem, 3vw, 1.4rem)',
+                  background: '#F8FAFF',
+                }}
+              >
+                <div
+                  style={{
+                    fontWeight: 800,
+                    color: '#0F254A',
+                    fontSize: '1.02rem',
+                    marginBottom: '4px',
+                  }}
+                >
+                  2 Cara Mudah Cetak Bukti Pendaftaran
+                </div>
+                <p style={{ margin: '0 0 12px', fontSize: '0.84rem', color: '#475569', lineHeight: 1.55 }}>
+                  Tidak perlu takut jika belum punya printer atau ada berkas yang belum lengkap — pilih cara yang paling mudah untukmu:
+                </p>
+
+                <div
+                  style={{
+                    display: 'grid',
+                    gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 240px), 1fr))',
+                    gap: '12px',
+                  }}
+                >
+                  <div
+                    style={{
+                      background: '#FFFFFF',
+                      border: '1px solid #DBEAFE',
+                      borderRadius: '10px',
+                      padding: '14px 16px',
+                    }}
+                  >
+                    <div
+                      style={{
+                        display: 'inline-block',
+                        fontSize: '0.7rem',
+                        fontWeight: 800,
+                        textTransform: 'uppercase',
+                        letterSpacing: '0.06em',
+                        color: '#1D4ED8',
+                        background: '#EFF6FF',
+                        padding: '3px 8px',
+                        borderRadius: '6px',
+                        marginBottom: '8px',
+                      }}
+                    >
+                      Cara 1 • Mandiri
+                    </div>
+                    <div style={{ fontWeight: 800, color: '#0F254A', fontSize: '0.94rem', marginBottom: '4px' }}>
+                      Cetak / Print Sendiri
+                    </div>
+                    <p style={{ margin: 0, fontSize: '0.84rem', color: '#475569', lineHeight: 1.55 }}>
+                      Setelah mengisi formulir online, file <strong>Bukti Pendaftaran (PDF)</strong> langsung terunduh. Kamu bisa mencetak sendiri di rumah/fotokopian lalu membawanya saat daftar ulang.
+                    </p>
+                  </div>
+
+                  <div
+                    style={{
+                      background: '#FFFFFF',
+                      border: '1px solid #A7F3D0',
+                      borderRadius: '10px',
+                      padding: '14px 16px',
+                    }}
+                  >
+                    <div
+                      style={{
+                        display: 'inline-block',
+                        fontSize: '0.7rem',
+                        fontWeight: 800,
+                        textTransform: 'uppercase',
+                        letterSpacing: '0.06em',
+                        color: '#065F46',
+                        background: '#ECFDF5',
+                        padding: '3px 8px',
+                        borderRadius: '6px',
+                        marginBottom: '8px',
+                      }}
+                    >
+                      Cara 2 • Dibantu Sekolah
+                    </div>
+                    <div style={{ fontWeight: 800, color: '#0F254A', fontSize: '0.94rem', marginBottom: '4px' }}>
+                      Datang ke SMK &amp; Cetak Offline (Gratis)
+                    </div>
+                    <p style={{ margin: 0, fontSize: '0.84rem', color: '#475569', lineHeight: 1.55 }}>
+                      Tidak sempat cetak atau ada berkas yang belum lengkap? <strong>Tenang saja!</strong> Datang langsung ke Sekretariat SMK Muhammadiyah 04 Bangsri dan sebutkan nama/nomor pendaftaran — Panitia akan mencetakkan offline secara gratis dan mendampingi berkasmu.
+                    </p>
+                  </div>
+                </div>
+              </div>
+
+              {/* 4. Jam Layanan Sekretariat & Kontak Panitia */}
+              {(config?.ppdbServiceHours || committeeWaUrl) && (
+                <div
+                  style={{
+                    display: 'flex',
+                    justifyContent: 'space-between',
+                    alignItems: 'center',
+                    flexWrap: 'wrap',
+                    gap: '12px',
+                    padding: '12px 16px',
+                    borderRadius: '10px',
+                    border: '1px solid #E2E8F0',
+                    background: '#FFFFFF',
+                  }}
+                >
+                  {config?.ppdbServiceHours && (
+                    <div
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: '8px',
+                        fontSize: '0.86rem',
+                        color: '#1E293B',
+                        fontWeight: 600,
+                      }}
+                    >
+                      <span style={{ color: '#1D4ED8', display: 'inline-flex', flexShrink: 0 }}>
+                        <ClockPinIcon />
+                      </span>
+                      <span>{config.ppdbServiceHours}</span>
+                    </div>
+                  )}
+                  {committeeWaUrl && (
+                    <a
+                      href={committeeWaUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: '6px',
+                        fontSize: '0.84rem',
+                        fontWeight: 700,
+                        color: '#0F766E',
+                        textDecoration: 'none',
+                      }}
+                    >
+                      <ShareNoteIcon />
+                      Tanya Panitia via WhatsApp
+                    </a>
+                  )}
+                </div>
+              )}
+
+              {/* HIGHLIGHTED CTA BAND: PENDAFTARAN ISI FORM DI BAWAH PENGUMUMAN */}
+              <div
+                style={{
+                  background: 'linear-gradient(135deg, #0F254A 0%, #1D4ED8 100%)',
+                  borderRadius: '14px',
+                  padding: 'clamp(1.25rem, 3.5vw, 1.75rem)',
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                  flexWrap: 'wrap',
+                  gap: '16px',
+                  boxShadow: '0 14px 30px -14px rgba(29, 78, 216, 0.55)',
+                }}
+              >
+                <div style={{ flex: '1 1 280px' }}>
+                  <div
+                    style={{
+                      fontSize: '0.72rem',
+                      fontWeight: 800,
+                      textTransform: 'uppercase',
+                      letterSpacing: '0.08em',
+                      color: '#BFDBFE',
+                      marginBottom: '4px',
+                    }}
+                  >
+                    Siap Mendaftar Sekarang?
+                  </div>
+                  <div
+                    style={{
+                      fontSize: 'clamp(1.08rem, 2.5vw, 1.28rem)',
+                      fontWeight: 800,
+                      color: '#FFFFFF',
+                      lineHeight: 1.25,
+                      marginBottom: '4px',
+                    }}
+                  >
+                    Mulai Pendaftaran — Isi Formulir Online
+                  </div>
+                  <div style={{ fontSize: '0.85rem', color: '#DBEAFE', lineHeight: 1.5 }}>
+                    Gratis, cepat (± 2 menit), tanpa upload berkas di awal. Berkas fisik menyusul saat verifikasi di sekolah.
+                  </div>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowRegistrationForm(true);
+                    setTimeout(scrollToWizardTop, 40);
+                  }}
+                  style={{
+                    minHeight: '54px',
+                    padding: '0 26px',
+                    borderRadius: '12px',
+                    background: '#FFFFFF',
+                    color: '#0F254A',
+                    border: '2px solid #FFFFFF',
+                    fontSize: '0.96rem',
+                    fontWeight: 800,
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    gap: '10px',
+                    cursor: 'pointer',
+                    boxShadow: '0 6px 16px rgba(15, 23, 42, 0.22)',
+                    flexShrink: 0,
+                  }}
+                >
+                  <span>Isi Formulir Pendaftaran</span>
+                  <ArrowRightIcon />
+                </button>
+              </div>
+            </div>
+          </div>
         ) : (
           <div>
+            {/* Tautan cepat kembali baca Pengumuman & Berkas tanpa menghapus isian form */}
+            <div style={{ marginBottom: '14px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px' }}>
+              <button
+                type="button"
+                onClick={() => {
+                  setShowRegistrationForm(false);
+                  setTimeout(scrollToWizardTop, 40);
+                }}
+                style={{
+                  background: 'transparent',
+                  border: 'none',
+                  padding: '4px 0',
+                  color: '#1D4ED8',
+                  fontSize: '0.85rem',
+                  fontWeight: 700,
+                  cursor: 'pointer',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '6px',
+                }}
+              >
+                <span>&larr;</span>
+                <span>Lihat Kembali Pengumuman, Jadwal Gelombang &amp; Berkas</span>
+              </button>
+            </div>
+
             {/* Clean Animated Accordion Stepper (Expands active step in full on mobile) */}
             <div style={{ marginBottom: '20px' }}>
               <div className="ppdb-stepper-row" role="tablist" aria-label="Tahapan Pendaftaran PPDB">
