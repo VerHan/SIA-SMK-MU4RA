@@ -20,6 +20,8 @@ import {
   getClasses,
   importStudents,
   getStudentAttendanceDetail,
+  getPpdbBridgeCandidates,
+  importPpdbBridgeCandidates,
 } from '../../services/api';
 import Card from '../../components/ui/Card';
 import Table from '../../components/ui/Table';
@@ -85,6 +87,15 @@ export default function DataSiswaPage() {
   const [detailMonth, setDetailMonth] = useState('');
   const [detailTab, setDetailTab] = useState('piket');
 
+  /* Modal Tarik Calon Siswa Diterima dari PPDB / Web Profil Bridge */
+  const [ppdbModalOpen, setPpdbModalOpen] = useState(false);
+  const [ppdbLoading, setPpdbLoading] = useState(false);
+  const [ppdbImporting, setPpdbImporting] = useState(false);
+  const [ppdbSource, setPpdbSource] = useState('local');
+  const [ppdbCandidates, setPpdbCandidates] = useState([]);
+  const [selectedCandidateIds, setSelectedCandidateIds] = useState([]);
+  const [ppdbError, setPpdbError] = useState('');
+
   const fileInputRef = useRef(null);
 
   useEffect(() => {
@@ -149,6 +160,47 @@ export default function DataSiswaPage() {
       class: classes[0]?.name || 'X TKJ 1',
     });
     setIsModalOpen(true);
+  };
+
+  const openPpdbBridgeModal = async () => {
+    setPpdbModalOpen(true);
+    setPpdbLoading(true);
+    setPpdbError('');
+    const res = await getPpdbBridgeCandidates();
+    setPpdbLoading(false);
+    if (!res.success) {
+      setPpdbCandidates([]);
+      setSelectedCandidateIds([]);
+      setPpdbError(res.error || 'Gagal memuat daftar siswa PPDB.');
+      return;
+    }
+    const items = Array.isArray(res.data) ? res.data : [];
+    setPpdbSource(res.source || 'local');
+    setPpdbCandidates(items);
+    setSelectedCandidateIds(items.filter((c) => !c.alreadyImported).map((c) => c.id));
+  };
+
+  const toggleCandidateSelection = (id) => {
+    setSelectedCandidateIds((prev) =>
+      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
+    );
+  };
+
+  const handleConfirmPpdbImport = async () => {
+    if (selectedCandidateIds.length === 0) {
+      setToast({ message: 'Pilih minimal satu calon siswa untuk diimpor.', type: 'warning' });
+      return;
+    }
+    setPpdbImporting(true);
+    const res = await importPpdbBridgeCandidates(selectedCandidateIds);
+    setPpdbImporting(false);
+    if (res.success) {
+      setToast({ message: res.message || `${res.importedCount || 0} calon siswa berhasil ditarik.`, type: 'success' });
+      invalidateStudents();
+      setPpdbModalOpen(false);
+    } else {
+      setToast({ message: res.error || 'Gagal menarik data PPDB.', type: 'error' });
+    }
   };
 
   const openEditModal = (student) => {
@@ -396,6 +448,9 @@ export default function DataSiswaPage() {
             ref={fileInputRef}
             onChange={handleImportExcel}
           />
+          <Button variant="outline" onClick={openPpdbBridgeModal} size="sm">
+            Tarik dari PPDB
+          </Button>
           <Button variant="outline" onClick={() => fileInputRef.current?.click()} size="sm">
             Import Excel
           </Button>
@@ -884,6 +939,96 @@ export default function DataSiswaPage() {
             )}
           </div>
         )}
+      </Modal>
+
+      {/* Modal Tarik Calon Siswa PPDB Berstatus Diterima */}
+      <Modal
+        isOpen={ppdbModalOpen}
+        onClose={() => !ppdbImporting && setPpdbModalOpen(false)}
+        title="Tarik Siswa Diterima dari PPDB"
+        size="lg"
+      >
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-4)' }}>
+          <p style={{ margin: 0, fontSize: 'var(--font-size-sm)', color: 'var(--color-text-secondary)', lineHeight: 1.6 }}>
+            Sumber data:{' '}
+            <strong>{ppdbSource === 'bridge' ? 'API Bridge Web Profil (Terpisah)' : 'Database Lokal'}</strong>.
+            Hanya pendaftar berstatus <strong>Diterima</strong> yang ditampilkan. Data yang sudah pernah masuk ke SIA otomatis ditandai dan dilewati.
+          </p>
+
+          {ppdbLoading ? (
+            <LoadingSpinner message="Mengambil daftar pendaftar PPDB berstatus Diterima..." />
+          ) : ppdbError ? (
+            <div style={{ padding: '14px', borderRadius: '10px', background: '#FEF2F2', border: '1px solid #FECACA', color: '#991B1B', fontSize: 'var(--font-size-sm)' }}>
+              {ppdbError}
+            </div>
+          ) : ppdbCandidates.length === 0 ? (
+            <div style={{ padding: '24px', textAlign: 'center', color: 'var(--color-text-muted)', fontSize: 'var(--font-size-sm)' }}>
+              Belum ada pendaftar PPDB berstatus <strong>Diterima</strong> yang siap ditarik.
+            </div>
+          ) : (
+            <div style={{ maxHeight: '340px', overflowY: 'auto', border: '1px solid var(--color-border)', borderRadius: '10px' }}>
+              <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 'var(--font-size-sm)' }}>
+                <thead>
+                  <tr style={{ background: 'var(--color-bg)', borderBottom: '1px solid var(--color-border)', textAlign: 'left', fontSize: '12px', color: 'var(--color-text-muted)' }}>
+                    <th style={{ padding: '10px 12px', width: '40px' }}>Pilih</th>
+                    <th style={{ padding: '10px 12px' }}>Calon Siswa</th>
+                    <th style={{ padding: '10px 12px' }}>Jurusan</th>
+                    <th style={{ padding: '10px 12px' }}>Asal Sekolah</th>
+                    <th style={{ padding: '10px 12px' }}>Status SIA</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {ppdbCandidates.map((cand) => {
+                    const checked = selectedCandidateIds.includes(cand.id);
+                    return (
+                      <tr key={cand.id} style={{ borderBottom: '1px solid var(--color-border-light)', opacity: cand.alreadyImported ? 0.65 : 1 }}>
+                        <td style={{ padding: '10px 12px' }}>
+                          <input
+                            type="checkbox"
+                            disabled={cand.alreadyImported}
+                            checked={!cand.alreadyImported && checked}
+                            onChange={() => toggleCandidateSelection(cand.id)}
+                            aria-label={`Pilih ${cand.name}`}
+                          />
+                        </td>
+                        <td style={{ padding: '10px 12px' }}>
+                          <div style={{ fontWeight: 600 }}>{cand.name}</div>
+                          <div style={{ fontSize: '11px', color: 'var(--color-text-muted)', fontVariantNumeric: 'tabular-nums' }}>
+                            {cand.regNumber} · {cand.phoneStudent || '-'}
+                          </div>
+                        </td>
+                        <td style={{ padding: '10px 12px' }}>
+                          <Badge variant="primary">{cand.majorChoice}</Badge>
+                        </td>
+                        <td style={{ padding: '10px 12px', fontSize: '12px' }}>{cand.schoolOrigin || '-'}</td>
+                        <td style={{ padding: '10px 12px' }}>
+                          {cand.alreadyImported ? (
+                            <Badge variant="default">Sudah di SIA</Badge>
+                          ) : (
+                            <Badge variant="success">Siap Impor</Badge>
+                          )}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
+
+          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 'var(--space-2)' }}>
+            <Button variant="ghost" onClick={() => setPpdbModalOpen(false)} disabled={ppdbImporting}>
+              Tutup
+            </Button>
+            <Button
+              onClick={handleConfirmPpdbImport}
+              loading={ppdbImporting}
+              disabled={ppdbLoading || Boolean(ppdbError) || selectedCandidateIds.length === 0}
+            >
+              Impor Terpilih ({selectedCandidateIds.length})
+            </Button>
+          </div>
+        </div>
       </Modal>
     </div>
   );

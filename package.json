@@ -9,7 +9,8 @@
     "start": "NODE_ENV=production node server.js",
     "postinstall": "prisma generate --schema=backend/prisma/schema.prisma",
     "build": "prisma generate --schema=backend/prisma/schema.prisma && vite build",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "split:repos": "node scripts/split-repos.mjs"
   },
   "prisma": {
     "schema": "backend/prisma/schema.prisma"

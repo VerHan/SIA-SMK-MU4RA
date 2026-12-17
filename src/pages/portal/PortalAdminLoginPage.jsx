@@ -8,6 +8,7 @@ import { useState } from 'react';
 import { Link, Navigate, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../hooks/useAuth';
 import { SCHOOL_INFO } from '../../config/constants';
+import { getPublicPortalHref } from '../../config/appLinks';
 import SmkLogoEmblem from '../../components/shared/SmkLogoEmblem';
 import LoadingSpinner from '../../components/shared/LoadingSpinner';
 
@@ -16,6 +17,7 @@ const ALLOWED_PORTAL_ROLES = new Set(['admin', 'staff']);
 export default function PortalAdminLoginPage() {
   const { login, logout, isAuthenticated, isLoading, user } = useAuth();
   const navigate = useNavigate();
+  const portalLink = getPublicPortalHref('/?view=public');
 
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
@@ -278,9 +280,19 @@ export default function PortalAdminLoginPage() {
               fontSize: '0.8rem',
             }}
           >
-            <Link to="/?view=public" style={{ color: '#475569', fontWeight: 600, textDecoration: 'none' }}>
-              ← Kembali ke Web Profil
-            </Link>
+            {portalLink.hasLink ? (
+              portalLink.isExternal ? (
+                <a href={portalLink.href} rel="noopener noreferrer" style={{ color: '#475569', fontWeight: 600, textDecoration: 'none' }}>
+                  ← Kembali ke Web Profil
+                </a>
+              ) : (
+                <Link to={portalLink.href} style={{ color: '#475569', fontWeight: 600, textDecoration: 'none' }}>
+                  ← Kembali ke Web Profil
+                </Link>
+              )
+            ) : (
+              <span />
+            )}
             <span style={{ color: '#94A3B8' }}>Akses Terbatas</span>
           </div>
         </div>

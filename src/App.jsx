@@ -8,6 +8,7 @@ import { AuthProvider } from './context/AuthContext';
 import { useAuth } from './hooks/useAuth';
 import { useRealtimeSync } from './hooks/useRealtimeSync';
 import { isStandalonePWA } from './hooks/usePWAInstall';
+import { isStandaloneSiaMode } from './config/appLinks';
 import { getResumePathForUser, saveLastRoute } from './utils/sessionRouting';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 
@@ -139,6 +140,20 @@ function PublicHomeGate() {
   const params = new URLSearchParams(location.search);
   const wantsPublicPreview = params.get('view') === 'public';
 
+  if (isStandaloneSiaMode()) {
+    if (isLoading) {
+      return (
+        <div style={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+          <LoadingSpinner message="Memeriksa sesi SIA..." />
+        </div>
+      );
+    }
+    if (isAuthenticated && user) {
+      return <Navigate to={getResumePathForUser(user)} replace />;
+    }
+    return <Navigate to="/login" replace />;
+  }
+
   if (!wantsPublicPreview) {
     if (isLoading) {
       return (
@@ -246,6 +261,13 @@ function GmpQuotaBanner() {
   );
 }
 
+function StandaloneSiaGuard({ children }) {
+  if (isStandaloneSiaMode()) {
+    return <Navigate to="/" replace />;
+  }
+  return children;
+}
+
 export default function App() {
   return (
     <ErrorBoundary>
@@ -258,11 +280,17 @@ export default function App() {
             <OfflineIndicator />
             <Suspense fallback={<LoadingSpinner />}>
               <Routes>
-                {/* ── ROOT ENTRY GATE (/) — Auto-resume sesi SIA tanpa kilasan halaman profil ── */}
+                {/* ── ROOT ENTRY GATE (/) — Langsung ke SIA (/login atau ruang kerja SIA) ── */}
                 <Route path="/" element={<PublicHomeGate />} />
 
-                {/* ── PUBLIC WEBSITE ROUTES ── */}
-                <Route element={<PublicLayout />}>
+                {/* ── PUBLIC WEBSITE ROUTES (Hanya aktif jika VITE_SIA_STANDALONE=false) ── */}
+                <Route
+                  element={
+                    <StandaloneSiaGuard>
+                      <PublicLayout />
+                    </StandaloneSiaGuard>
+                  }
+                >
                   <Route path="/profil" element={<ProfilPage />} />
                   <Route path="/kejuruan" element={<KejuruanPage />} />
                   <Route path="/berita" element={<BeritaPage />} />
@@ -274,17 +302,26 @@ export default function App() {
                 {/* Portal Login Guru & Admin SIA */}
                 <Route path="/login" element={<LoginPage />} />
 
-                {/* ── DEDICATED PORTAL CONTROL UNIT (/portal-admin) ── */}
-                <Route path="/portal-admin/login" element={<PortalAdminLoginPage />} />
+                {/* ── DEDICATED PORTAL CONTROL UNIT (Hanya aktif jika VITE_SIA_STANDALONE=false) ── */}
+                <Route
+                  path="/portal-admin/login"
+                  element={
+                    <StandaloneSiaGuard>
+                      <PortalAdminLoginPage />
+                    </StandaloneSiaGuard>
+                  }
+                />
                 <Route
                   path="/portal-admin"
                   element={
-                    <PortalAdminRoute>
-                      <PortalControlUnitPage />
-                    </PortalAdminRoute>
+                    <StandaloneSiaGuard>
+                      <PortalAdminRoute>
+                        <PortalControlUnitPage />
+                      </PortalAdminRoute>
+                    </StandaloneSiaGuard>
                   }
                 />
-                <Route path="/portal-admin/*" element={<Navigate to="/portal-admin" replace />} />
+                <Route path="/portal-admin/*" element={<Navigate to={isStandaloneSiaMode() ? '/' : '/portal-admin'} replace />} />
 
 
                 {/* ── MOBILE CLIENT ROUTES (/app/*) — Khusus Guru, Staff, Kepsek & Wali Murid (Admin diarahkan ke /dashboard) ── */}

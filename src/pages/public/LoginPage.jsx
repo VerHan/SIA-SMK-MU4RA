@@ -9,6 +9,7 @@ import { useState } from 'react';
 import { useNavigate, useLocation, Link, Navigate } from 'react-router-dom';
 import { useAuth } from '../../hooks/useAuth';
 import { SCHOOL_INFO } from '../../config/constants';
+import { getPublicPortalHref } from '../../config/appLinks';
 import { getResumePathForUser, isRouteAllowedForUser } from '../../utils/sessionRouting';
 import Button from '../../components/ui/Button';
 import Input from '../../components/ui/Input';
@@ -25,6 +26,7 @@ export default function LoginPage() {
   const { login, isAuthenticated, isLoading: authLoading, user } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
+  const portalLink = getPublicPortalHref('/?view=public');
 
   /* URL tujuan setelah login (jika ada dan sesuai role) */
   const customRedirect = location.state?.from?.pathname;
@@ -246,15 +248,30 @@ export default function LoginPage() {
           </div>
         </div>
 
-        {/* Back to public profile */}
-        <div style={{ textAlign: 'center', marginTop: 'var(--space-6)' }}>
-          <Link to="/?view=public" style={{
-            color: 'var(--color-text-muted)',
-            fontSize: 'var(--font-size-sm)',
-          }}>
-            ← Lihat Website Profil Sekolah
-          </Link>
-        </div>
+        {/* Back to public profile (hidden in standalone SIA mode unless external URL configured) */}
+        {portalLink.hasLink && (
+          <div style={{ textAlign: 'center', marginTop: 'var(--space-6)' }}>
+            {portalLink.isExternal ? (
+              <a
+                href={portalLink.href}
+                rel="noopener noreferrer"
+                style={{
+                  color: 'var(--color-text-muted)',
+                  fontSize: 'var(--font-size-sm)',
+                }}
+              >
+                ← Lihat Website Profil Sekolah
+              </a>
+            ) : (
+              <Link to={portalLink.href} style={{
+                color: 'var(--color-text-muted)',
+                fontSize: 'var(--font-size-sm)',
+              }}>
+                ← Lihat Website Profil Sekolah
+              </Link>
+            )}
+          </div>
+        )}
       </div>
     </div>
   );

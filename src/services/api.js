@@ -1666,6 +1666,28 @@ export async function deletePPDB(id) {
   }
 }
 
+export async function getPpdbBridgeCandidates() {
+  try {
+    const res = await apiFetch('/api/ppdb/bridge-candidates');
+    if (res.ok && res.data?.success) return res.data;
+    return { success: false, error: res.data?.error || 'Gagal memuat kandidat siswa PPDB.', data: [] };
+  } catch {
+    return { success: false, error: 'Gagal menghubungi server.', data: [] };
+  }
+}
+
+export async function importPpdbBridgeCandidates(candidateIds = null) {
+  try {
+    const res = await apiFetch('/api/ppdb/bridge-import', {
+      method: 'POST',
+      body: candidateIds ? { candidateIds } : {},
+    });
+    return formatMutationResponse(res, 'Gagal mengimpor siswa PPDB.');
+  } catch {
+    return { success: false, error: 'Gagal menghubungi server.' };
+  }
+}
+
 /* ============================================================
    AUDIT TRAIL, PENGATURAN SEKOLAH, NOTIFIKASI & BACKUP
    ============================================================ */

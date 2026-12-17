@@ -14,6 +14,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useAuth } from '../../hooks/useAuth';
 import { getEditorialQueue, getPPDBConfig, getPPDBList } from '../../services/api';
 import { SCHOOL_INFO } from '../../config/constants';
+import { getPublicPortalHref } from '../../config/appLinks';
 import SmkLogoEmblem from '../../components/shared/SmkLogoEmblem';
 import PortalEditorialQueuePanel from '../../components/portal/PortalEditorialQueuePanel';
 import ManajemenPPDBPage from '../dashboard/ManajemenPPDBPage';
@@ -54,9 +55,15 @@ export default function PortalControlUnitPage() {
   const spmbAccepted = ppdbList.filter((p) => p.status === 'Diterima').length;
   const spmbOffline = ppdbList.filter((p) => p.source === 'Offline').length;
 
+  const portalLink = getPublicPortalHref('/?view=public');
+
   const handleSignOut = async () => {
     await logout();
-    navigate('/?view=public', { replace: true });
+    if (portalLink.hasLink && portalLink.isExternal) {
+      window.location.assign(portalLink.href);
+      return;
+    }
+    navigate(portalLink.hasLink ? portalLink.href : '/portal-admin/login', { replace: true });
   };
 
   return (
@@ -123,21 +130,42 @@ export default function PortalControlUnitPage() {
             >
               {user?.name || 'Admin Portal'}
             </span>
-            <Link
-              to="/?view=public"
-              style={{
-                padding: '7px 12px',
-                borderRadius: '8px',
-                background: 'rgba(255,255,255,0.1)',
-                border: '1px solid rgba(255,255,255,0.2)',
-                color: '#FFFFFF',
-                fontSize: '0.78rem',
-                fontWeight: 600,
-                textDecoration: 'none',
-              }}
-            >
-              Lihat Web Profil
-            </Link>
+            {portalLink.hasLink && (
+              portalLink.isExternal ? (
+                <a
+                  href={portalLink.href}
+                  rel="noopener noreferrer"
+                  style={{
+                    padding: '7px 12px',
+                    borderRadius: '8px',
+                    background: 'rgba(255,255,255,0.1)',
+                    border: '1px solid rgba(255,255,255,0.2)',
+                    color: '#FFFFFF',
+                    fontSize: '0.78rem',
+                    fontWeight: 600,
+                    textDecoration: 'none',
+                  }}
+                >
+                  Lihat Web Profil
+                </a>
+              ) : (
+                <Link
+                  to={portalLink.href}
+                  style={{
+                    padding: '7px 12px',
+                    borderRadius: '8px',
+                    background: 'rgba(255,255,255,0.1)',
+                    border: '1px solid rgba(255,255,255,0.2)',
+                    color: '#FFFFFF',
+                    fontSize: '0.78rem',
+                    fontWeight: 600,
+                    textDecoration: 'none',
+                  }}
+                >
+                  Lihat Web Profil
+                </Link>
+              )
+            )}
             <button
               type="button"
               onClick={handleSignOut}

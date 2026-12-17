@@ -111,6 +111,12 @@ import {
   toPublicArticleView,
   validateAndPrepareEditorialPayload,
 } from './modules/editorialService.js';
+import {
+  createBridgeRouter,
+  fetchAcceptedPpdbFromPortal,
+  forwardEditorialDraftToPortal,
+  toBridgeAcceptedPpdbDto,
+} from './modules/bridgeService.js';
 
 const newId = () => crypto.randomUUID();
 const VALID_PPDB_STATUSES = new Set(['Menunggu Verifikasi', 'Diterima', 'Cadangan', 'Ditolak']);
@@ -988,7 +994,7 @@ export function createMockApiRouter() {
     return res.status(404).json({ error: 'Berita tidak ditemukan' });
   });
 
-  router.post('/berita', requireRole('admin', 'staff', 'kepsek', 'guru'), (req, res) => {
+  router.post('/berita', requireRole('admin', 'staff', 'kepsek', 'guru'), async (req, res) => {
     const prepared = validateAndPrepareEditorialPayload(req.body || {}, req.authUser);
     if (!prepared.valid) {
       return res.status(prepared.statusCode || 400).json({ success: false, error: prepared.error });
@@ -1003,15 +1009,21 @@ export function createMockApiRouter() {
     };
     beritaList.unshift(created);
     const decoded = decodeEditorialRecord(created);
+    let bridgeSync = { attempted: false, synced: false };
+    if ((visibility === 'publik' || visibility === 'keduanya') && status === 'menunggu_review') {
+      bridgeSync = await forwardEditorialDraftToPortal(decoded);
+    }
     const msg =
       status === 'draft'
         ? 'Draf artikel berhasil disimpan.'
         : status === 'menunggu_review'
-          ? 'Artikel berhasil dikirim ke Antrean Review Admin Profil.'
+          ? bridgeSync.synced
+            ? 'Artikel berhasil dikirim ke Antrean Review Admin Profil (tersinkron ke Web Profil).'
+            : 'Artikel berhasil dikirim ke Antrean Review Admin Profil.'
           : visibility === 'internal'
             ? 'Info internal berhasil diterbitkan di Client SIA.'
             : 'Berita berhasil diterbitkan!';
-    res.json({ success: true, data: decoded, message: msg });
+    res.json({ success: true, data: decoded, bridgeSync, message: msg });
   });
 
   router.put('/berita/:id/review', requireRole('admin', 'staff'), (req, res) => {
@@ -1253,6 +1265,140 @@ export function createMockApiRouter() {
 
   router.get('/ppdb', requireRole('admin', 'staff', 'kepsek'), (req, res) => {
     res.json(ppdbList.map(decodePpdbRecord));
+  });
+
+  const resolveAcceptedPpdbCandidatesMock = async () => {
+    const hasRemoteBridge = Boolean(process.env.PORTAL_BRIDGE_URL && String(process.env.PORTAL_BRIDGE_URL).trim());
+    if (hasRemoteBridge) {
+      const bridgeRes = await fetchAcceptedPpdbFromPortal();
+      if (!bridgeRes.success) {
+        return {
+          success: false,
+          source: 'bridge',
+          statusCode: 502,
+          error: bridgeRes.error || 'Gagal mengambil data PPDB dari Web Profil.',
+        };
+      }
+      return {
+        success: true,
+        source: 'bridge',
+        data: bridgeRes.data || [],
+        summary: bridgeRes.summary || null,
+      };
+    }
+
+    const accepted = ppdbList
+      .filter((r) => r.status === 'Diterima')
+      .map(toBridgeAcceptedPpdbDto)
+      .filter(Boolean);
+    return {
+      success: true,
+      source: 'local',
+      data: accepted,
+      summary: {
+        total: ppdbList.length,
+        pending: ppdbList.filter((r) => r.status === 'Menunggu Verifikasi').length,
+        accepted: accepted.length,
+        waitlist: ppdbList.filter((r) => r.status === 'Cadangan').length,
+        rejected: ppdbList.filter((r) => r.status === 'Ditolak').length,
+      },
+    };
+  };
+
+  const isMockCandidateAlreadyStudent = (candidate) => {
+    const candReg = String(candidate.regNumber || '').trim();
+    const candName = String(candidate.name || '').trim().toLowerCase();
+    const candPhone = normalizeIndonesianPhone(candidate.phoneStudent || '') || String(candidate.phoneStudent || '').trim();
+    return siswaList.some((s) => {
+      if (candReg && s.nomor && String(s.nomor).trim() === candReg) return true;
+      const stuName = String(s.name || '').trim().toLowerCase();
+      const stuPhone = normalizeIndonesianPhone(s.phone || '') || String(s.phone || '').trim();
+      return Boolean(candName && candPhone && stuName === candName && stuPhone === candPhone);
+    });
+  };
+
+  router.get('/ppdb/bridge-candidates', requireRole('admin', 'staff'), async (req, res) => {
+    const resolved = await resolveAcceptedPpdbCandidatesMock();
+    if (!resolved.success) {
+      return res.status(resolved.statusCode || 502).json({
+        success: false,
+        source: resolved.source,
+        error: resolved.error,
+      });
+    }
+    const enriched = resolved.data.map((c) => ({
+      ...c,
+      alreadyImported: isMockCandidateAlreadyStudent(c),
+    }));
+    return res.json({
+      success: true,
+      source: resolved.source,
+      data: enriched,
+      summary: resolved.summary,
+    });
+  });
+
+  router.post('/ppdb/bridge-import', requireRole('admin'), async (req, res) => {
+    const resolved = await resolveAcceptedPpdbCandidatesMock();
+    if (!resolved.success) {
+      return res.status(resolved.statusCode || 502).json({
+        success: false,
+        source: resolved.source,
+        error: resolved.error,
+      });
+    }
+    const requestedIds = Array.isArray(req.body?.candidateIds)
+      ? new Set(req.body.candidateIds.map((v) => String(v || '').trim()).filter(Boolean))
+      : null;
+
+    const targets =
+      requestedIds && requestedIds.size > 0
+        ? resolved.data.filter((c) => requestedIds.has(String(c.id)) || requestedIds.has(String(c.regNumber)))
+        : resolved.data;
+
+    const importedNames = [];
+    let skippedCount = 0;
+
+    for (const candidate of targets) {
+      if (isMockCandidateAlreadyStudent(candidate)) {
+        skippedCount++;
+        continue;
+      }
+      const created = {
+        id: newId(),
+        nomor: candidate.regNumber ? String(candidate.regNumber).trim().slice(0, 60) : null,
+        nis: candidate.regNumber || '-',
+        name: String(candidate.name || '').trim().slice(0, 120),
+        gender: candidate.gender === 'P' ? 'P' : 'L',
+        class: '-',
+        status: 'aktif',
+        phone: candidate.phoneStudent || '-',
+        phone_parent: candidate.phoneParent || '-',
+        pekerjaan_ortu: '-',
+        alamat: candidate.address || '-',
+        sekolah_asal: candidate.schoolOrigin || '-',
+      };
+      siswaList.unshift(created);
+      importedNames.push(created.name);
+    }
+
+    logAudit(req, {
+      action: 'PPDB_BRIDGE_IMPORT',
+      target: `${importedNames.length} calon siswa diimpor (${resolved.source})`,
+      detail: { source: resolved.source, importedCount: importedNames.length, skippedCount },
+    });
+
+    return res.json({
+      success: true,
+      source: resolved.source,
+      importedCount: importedNames.length,
+      skippedCount,
+      importedNames,
+      message:
+        importedNames.length > 0
+          ? `${importedNames.length} calon siswa berstatus Diterima berhasil ditarik ke Data Siswa.`
+          : 'Semua calon siswa terpilih sudah ada di Data Siswa.',
+    });
   });
 
   router.get('/ppdb/:id/packet', requireRole('admin', 'staff', 'kepsek'), (req, res) => {
@@ -3587,6 +3733,20 @@ export function createMockApiRouter() {
         }
         return { count };
       },
+      logAudit,
+    })
+  );
+
+  router.use(
+    createBridgeRouter({
+      getMockBeritaList: () => beritaList,
+      addMockBerita: (dbFields) => {
+        const nowIso = new Date().toISOString();
+        const created = { id: newId(), ...dbFields, createdAt: nowIso, updatedAt: nowIso };
+        beritaList.unshift(created);
+        return created;
+      },
+      getMockPpdbList: () => ppdbList,
       logAudit,
     })
   );
